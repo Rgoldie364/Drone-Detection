@@ -9,7 +9,8 @@ document.addEventListener("DOMContentLoaded", () => {
 		justifyContent: "center",
 		alignItems: "center",
 		backgroundColor: "#333333",
-		fontFamily: "Arial, sans-serif"
+		fontFamily: "Arial, sans-serif",
+		color: "white"
 	});
 
 	const buttonStyle = {
@@ -37,7 +38,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			position: "fixed",
 			bottom: "12px",
 			right: "16px",
-			color: "black",
+			color: "white",
 			fontSize: "14px"
 		});
 		return version;
@@ -52,7 +53,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			left: "50%",
 			transform: "translateX(-50%)",
 			margin: "0",
-			color: "black",
+			color: "white",
 			fontSize: "28px",
 			whiteSpace: "nowrap"
 		});
@@ -136,6 +137,36 @@ document.addEventListener("DOMContentLoaded", () => {
 		);
 	}
 
+	function showFile(filename) {
+		document.body.innerHTML = "";
+
+		const fileView = document.createElement("div");
+		Object.assign(fileView.style, {
+			display: "flex",
+			flexDirection: "column",
+			gap: "16px",
+			width: "80vw",
+			height: "80vh",
+			color: "white"
+		});
+
+		const title = document.createElement("h1");
+		title.textContent = filename;
+		title.style.textAlign = "center";
+		fileView.appendChild(title);
+
+		const fileFrame = document.createElement("iframe");
+		fileFrame.src = `${backendUrl}/api/database/files/${encodeURIComponent(filename)}`;
+		fileFrame.title = `Viewing ${filename}`;
+		fileFrame.style.flex = "1";
+		fileFrame.style.backgroundColor = "white";
+		fileView.appendChild(fileFrame);
+
+		fileView.appendChild(createButton("Back", displayDatabase));
+		document.body.appendChild(fileView);
+		document.body.appendChild(createVersionLabel());
+	}
+
 	async function displayDatabase() {
 		document.body.innerHTML = "";
 
@@ -145,7 +176,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			flexDirection: "column",
 			gap: "16px",
 			width: "420px",
-			color: "black"
+			color: "white"
 		});
 
 		const title = document.createElement("h1");
@@ -186,8 +217,10 @@ document.addEventListener("DOMContentLoaded", () => {
 					const viewLink = document.createElement("a");
 					viewLink.textContent = "View";
 					viewLink.href = `${backendUrl}/api/database/files/${encodeURIComponent(entry)}`;
-					viewLink.target = "_blank";
-					viewLink.rel = "noopener";
+					viewLink.addEventListener("click", (event) => {
+						event.preventDefault();
+						showFile(entry);
+					});
 					item.appendChild(viewLink);
 				} else {
 					item.textContent = JSON.stringify(entry);
@@ -259,7 +292,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			gap: "16px",
 			width: "480px",
 			maxHeight: "80vh",
-			color: "black",
+			color: "white",
 			overflowY: "auto"
 		});
 
@@ -319,7 +352,7 @@ document.addEventListener("DOMContentLoaded", () => {
 			flexDirection: "column",
 			gap: "16px",
 			width: "360px",
-			color: "black"
+			color: "white"
 		});
 
 		const title = document.createElement("h1");
@@ -428,7 +461,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 		const title = document.createElement("h1");
 		title.textContent = "Settings";
-		title.style.color = "black";
+		title.style.color = "white";
 		title.style.textAlign = "center";
 		settings.appendChild(title);
 

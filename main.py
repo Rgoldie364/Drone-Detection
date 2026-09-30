@@ -43,7 +43,7 @@ class FrontendHandler(SimpleHTTPRequestHandler):
 				and part.get_param("name", header="content-disposition") == "file"
 			):
 				return part.get_filename(), part.get_payload(decode=True) or b""
-		return None, b""
+		return None, None
 
 	def do_GET(self) -> None:
 		path = urlsplit(self.path).path
@@ -84,7 +84,7 @@ class FrontendHandler(SimpleHTTPRequestHandler):
 
 		if path == "/api/database/upload":
 			filename, content = self._read_upload()
-			if not filename or not content:
+			if not filename or content is None:
 				self._send_json(400, {"error": "Uploaded file cannot be empty."})
 				return
 			filename = Path(filename).name
