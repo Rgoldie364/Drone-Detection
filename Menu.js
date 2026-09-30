@@ -59,7 +59,7 @@ document.addEventListener("DOMContentLoaded", () => {
 		return title;
 	}
 
-	function showDisplay() {
+	function showDisplay(displayMessage = "") {
 		document.body.innerHTML = "";
 		document.body.style.display = "block";
 
@@ -86,7 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
 		document.body.appendChild(backButton);
 
 		const status = document.createElement("p");
-		status.textContent = "Finding your current location...";
+		status.textContent = displayMessage || "Finding your current location...";
 		Object.assign(status.style, {
 			position: "fixed",
 			top: "16px",
@@ -101,13 +101,17 @@ document.addEventListener("DOMContentLoaded", () => {
 		document.body.appendChild(status);
 
 		if (!window.L || !navigator.geolocation) {
-			status.textContent = "Map or location services are unavailable.";
+			if (!displayMessage) {
+				status.textContent = "Map or location services are unavailable.";
+			}
 			return;
 		}
 
 		navigator.geolocation.getCurrentPosition(
 			(position) => {
-				status.remove();
+				if (!displayMessage) {
+					status.remove();
+				}
 				const center = [position.coords.latitude, position.coords.longitude];
 				const map = L.map(mapContainer, { zoomControl: true });
 				L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
@@ -125,7 +129,9 @@ document.addEventListener("DOMContentLoaded", () => {
 				L.control.scale({ imperial: false, maxWidth: 120 }).addTo(map);
 			},
 			(error) => {
-				status.textContent = `Unable to find your location: ${error.message}`;
+				if (!displayMessage) {
+					status.textContent = `Unable to find your location: ${error.message}`;
+				}
 			}
 		);
 	}
@@ -168,16 +174,24 @@ document.addEventListener("DOMContentLoaded", () => {
 				: database.fingerprints || [];
 
 			if (entries.length === 0) {
-				status.textContent = "The database is empty.";
+				showDisplay("Database is Empty");
 				return;
 			}
 
 			const list = document.createElement("ul");
 			entries.forEach((entry) => {
 				const item = document.createElement("li");
-				item.textContent = typeof entry === "string"
-					? entry
-					: JSON.stringify(entry);
+				if (typeof entry === "string") {
+					item.textContent = `${entry} `;
+					const viewLink = document.createElement("a");
+					viewLink.textContent = "View";
+					viewLink.href = `${backendUrl}/api/database/files/${encodeURIComponent(entry)}`;
+					viewLink.target = "_blank";
+					viewLink.rel = "noopener";
+					item.appendChild(viewLink);
+				} else {
+					item.textContent = JSON.stringify(entry);
+				}
 				list.appendChild(item);
 			});
 			databaseView.insertBefore(list, status.nextSibling);
@@ -358,20 +372,26 @@ document.addEventListener("DOMContentLoaded", () => {
 		document.body.appendChild(createVersionLabel());
 	}
 
-	async function connectToDatabase() {
+	async function connectToBackend() {
+		const controller = new AbortController();
+		const timeout = setTimeout(() => controller.abort(), 3000);
 		try {
-			const response = await fetch(`${backendUrl}/api/database`);
+			const response = await fetch(`${backendUrl}/api/health`, {
+				signal: controller.signal
+			});
 			if (!response.ok) {
 				throw new Error(`Backend returned ${response.status}`);
 			}
 			return true;
 		} catch (error) {
 			return false;
+		} finally {
+			clearTimeout(timeout);
 		}
 	}
 
 	async function showMainMenu() {
-		const connected = await connectToDatabase();
+		const connected = await connectToBackend();
 		const showReconnectButton = !connected;
 		document.body.innerHTML = "";
 
