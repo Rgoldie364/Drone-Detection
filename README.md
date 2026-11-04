@@ -1,0 +1,82 @@
+# RT Drone Detection
+
+A local, camera-free field station for reviewing radio observations and storing RF fingerprints. The Python server serves the browser interface and stores recordings and map evidence in SQLite. The current app accepts observations through its API. Live Wi-Fi reception, HackRF acquisition, and motor control are integration work described in the architecture.
+
+## Run the station
+
+Use Python 3.10 or later and a modern browser. The station uses the Python standard library. No package installation or frontend build is required.
+
+1. Clone the repository, or download it and open a terminal in the folder containing **main.py**.
+
+   ~~~sh
+   git clone https://github.com/Rgoldie364/Drone-Detection.git
+   cd Drone-Detection
+   ~~~
+
+2. Start the server. On Windows, run:
+
+   ~~~powershell
+   py -3 main.py
+   ~~~
+
+   On macOS or Linux, run:
+
+   ~~~sh
+   python3 main.py
+   ~~~
+
+3. Open [the local station](http://127.0.0.1:8000/). Leave the terminal running while you use the app. Press **Ctrl+C** in that terminal to stop it.
+
+The **Server connected** indicator checks the local server and database. Browser location permission is optional. Leaflet is bundled with the app, and geographic base tiles come from OpenStreetMap. The observation list, point and sector overlays, and fingerprint library still work when tiles are unavailable.
+
+## Use the existing screens
+
+- **Display** shows a point for a valid reported aircraft position and a sector for a measured RF bearing. Its vertex is the recorded receiver position. The drawn length does not represent range. Missing positions, unknown classes and receiver faults have text labels. **Run 10s point test** draws a clearly labeled simulated point that expires automatically.
+- **Settings** opens the fingerprint library. Add a file with an optional signal class and recording-session ID, preview a stored file, or remove a selected entry. Files with the same name retain distinct IDs.
+
+The server upgrades **rf_database.sqlite3** beside **main.py** on startup. Existing fingerprints, file contents and IDs survive the upgrade. Removing an observation from the map dismisses it from the active display. Its trial evidence stays in SQLite.
+
+## Submit map evidence
+
+Use the existing **POST /api/map/points** route. A producer labels an observation as Remote ID after decoding a valid aircraft report. The example below supplies synthetic observations in a second PowerShell terminal while the station is running.
+
+~~~powershell
+$feed = 'http://127.0.0.1:8000/api/map/points'
+$report = @{
+    source = 'remote_id'; trial_id = 'example'; event_key = 'aircraft-a'
+    observation_id = 'report-01'; label = 'Aircraft A'; aircraft_id = 'A'
+    latitude = 35.001; longitude = -92.0
+}
+$rf = @{
+    source = 'rf'; trial_id = 'example'; event_key = 'candidate-a'
+    observation_id = 'scan-01'; label = 'Mini 4K link'; classification = 'mini4k'
+    receiver_latitude = 35.0; receiver_longitude = -92.0
+    reference_heading_deg = 0; bearing_deg = 359; uncertainty_deg = 6
+}
+Invoke-RestMethod $feed -Method Post -ContentType 'application/json' -Body ($report | ConvertTo-Json)
+Invoke-RestMethod $feed -Method Post -ContentType 'application/json' -Body ($rf | ConvertTo-Json)
+~~~
+
+Reuse the event key for later observations of the same source event. Give each new observation its own ID and reuse that ID when retrying it. The station records UTC receipt time and preserves the first qualifying alert. RF classes are **mini4k**, **wifi**, **bluetooth**, **background**, and **unknown**. A valid Remote ID report or accepted Mini 4K class can alert before a sweep completes. An RF record never supplies an aircraft coordinate.
+
+Bearings are clockwise from antenna zero. **reference_heading_deg** specifies that zero’s heading clockwise from true north and defaults to 0. Provide the receiver coordinates, bearing, and measured uncertainty to draw a sector. A legacy request containing just a label and coordinates remains a manual reference point.
+
+For a controlled trial, set **DRONE_ASSOCIATION_WINDOW_SECONDS** to the chosen window before starting the server. With it unset, the sources stay independent. When enabled, the station links a bearing only if exactly one reported aircraft fits its sector and time window in the same explicit trial. The link identifies the original report. It does not determine the emitter’s identity.
+
+## Read the records
+
+| Request | Result |
+| --- | --- |
+| GET /api/map/points | Active map events and their source labels, timestamps and links. |
+| GET /api/map/points?trial_id=example&history=1 | All events and timestamped observations for that trial, including dismissed and expired entries. |
+| GET /api/database | Fingerprint names and structured file metadata. Optional **signal_class** and **session_id** query parameters filter the library. |
+| POST /api/database/upload | Upload multipart **file** with optional **signal_class** and **session_id**. |
+| GET /api/database/files/{filename}?id={id} | Read the exact uploaded entry, including when filenames repeat. |
+
+To run the regression tests from the repository root, use **python -m unittest discover -s tests -v** (or **py -3** / **python3** in place of **python**).
+
+## Project documents
+
+- [Functional and nonfunctional requirements](docs/Multifactor%20Drone%20Identification%20Requirements.docx)
+- [4+1 architecture model](docs/Multifactor%20Drone%20Identification%20Architecture.docx)
+- [Bundled Leaflet license](vendor/leaflet/LICENSE)

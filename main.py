@@ -1,175 +1,181 @@
+"""Serve the station interface and its SQLite-backed API from one local origin."""
+
 import json
+import mimetypes
+import sqlite3
 from email.parser import BytesParser
 from email.policy import default
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import mimetypes
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-import RFDataBase
 import DisplayControl
+import RFDataBase
 
-
-# Bind locally and serve the frontend and its API from the same origin.
 HOST = "127.0.0.1"
 PORT = 8000
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 
 class FrontendHandler(SimpleHTTPRequestHandler):
-	"""Serve static frontend assets and expose the database API routes."""
+    def _send_json(self, status, payload):
+        body = json.dumps(payload, allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
-	def _send_json(self, status, payload) -> None:
-		"""Write a JSON response with headers required by browser fetch."""
-		body = json.dumps(payload).encode("utf-8")
-		self.send_response(status)
-		self.send_header("Content-Type", "application/json")
-		self.send_header("Content-Length", str(len(body)))
-		self.end_headers()
-		self.wfile.write(body)
+    def _body(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length < 0:
+            raise ValueError("Invalid content length.")
+        return self.rfile.read(length)
 
-	def _read_json(self):
-		"""Read the complete JSON request body sent by database mutations."""
-		length = int(self.headers.get("Content-Length", "0"))
-		return json.loads(self.rfile.read(length))
+    def _read_json(self):
+        data = json.loads(self._body())
+        if not isinstance(data, dict):
+            raise ValueError("Expected a JSON object.")
+        return data
 
-	def _read_upload(self):
-		"""Extract the multipart form field named `file` from a browser upload."""
-		length = int(self.headers.get("Content-Length", "0"))
-		content_type = self.headers.get("Content-Type", "")
-		body = self.rfile.read(length)
-		message = BytesParser(policy=default).parsebytes(
-			f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode()
-			+ body
-		)
-		for part in message.walk():
-			if (
-				part.get_content_disposition() == "form-data"
-				and part.get_param("name", header="content-disposition") == "file"
-			):
-				return part.get_filename(), part.get_payload(decode=True) or b""
-		return None, None
+    def _read_upload(self):
+        content_type = self.headers.get("Content-Type", "")
+        message = BytesParser(policy=default).parsebytes(
+            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode() + self._body())
+        filename, content = None, None
+        fields = {}
+        for part in message.iter_parts():
+            name = part.get_param("name", header="content-disposition")
+            if name == "file" and part.get_filename():
+                filename = Path(part.get_filename().replace("\\", "/")).name
+                content = part.get_payload(decode=True) or b""
+            elif name in ("signal_class", "session_id"):
+                fields[name] = (part.get_payload(decode=True) or b"").decode("utf-8")
+        if not filename:
+            raise ValueError("Select a file to upload.")
+        return filename, content, fields
 
-	def do_GET(self) -> None:
-		"""Handle health, database listing, and inline file viewing requests."""
-		path = urlsplit(self.path).path
-		if path == "/api/health":
-			self._send_json(200, {"status": "ok"})
-			return
-		if path == "/api/map/points":
-			self._send_json(200, {"points": DisplayControl.get_points()})
-			return
-		if path == "/api/database":
-			self._send_json(200, {"fingerprints": RFDataBase.get_fingerprints()})
-			return
-		file_prefix = "/api/database/files/"
-		if path.startswith(file_prefix):
-			# Strip any path components so requests can only look up stored names.
-			filename = Path(unquote(path[len(file_prefix):])).name
-			content = RFDataBase.get_file(filename)
-			if content is None:
-				self.send_error(404)
-				return
-			content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-			self.send_response(200)
-			self.send_header("Content-Type", content_type)
-			self.send_header("Content-Disposition", f'inline; filename="{filename.replace(chr(34), "")}"')
-			self.send_header("Content-Length", str(len(content)))
-			self.end_headers()
-			self.wfile.write(content)
-			return
-		super().do_GET()
+    def _static(self):
+        path = Path(self.translate_path(self.path)).resolve()
+        if path == PROJECT_ROOT or path in {PROJECT_ROOT / name for name in
+                                           ("index.html", "Menu.js", "station.css")}:
+            return True
+        return path.is_file() and path.is_relative_to(PROJECT_ROOT / "vendor" / "leaflet")
 
-	def do_POST(self) -> None:
-		"""Handle manual fingerprint creation and multipart file uploads."""
-		path = urlsplit(self.path).path
-		if path == "/api/map/points":
-			request = self._read_json()
-			try:
-				point_args = (
-					request.get("label", ""),
-					request.get("latitude"),
-					request.get("longitude"),
-				)
-				if "lifetime_seconds" in request:
-					point = DisplayControl.add_temporary_point(
-						*point_args,
-						lifetime_seconds=request["lifetime_seconds"],
-					)
-				else:
-					point = DisplayControl.add_point(*point_args)
-			except ValueError as error:
-				self._send_json(400, {"error": str(error)})
-				return
-			self._send_json(201, point)
-			return
+    def do_HEAD(self):
+        if self._static():
+            super().do_HEAD()
+        else:
+            self.send_error(404)
 
-		if path == "/api/database":
-			request = self._read_json()
-			fingerprint = str(request.get("fingerprint", "")).strip()
-			if not fingerprint:
-				self._send_json(400, {"error": "Fingerprint cannot be empty."})
-				return
-			RFDataBase.add_fingerprint(fingerprint)
-			self._send_json(201, {"fingerprint": fingerprint})
-			return
+    def do_GET(self):
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        try:
+            if url.path == "/api/health":
+                with RFDataBase.database_connection() as db:
+                    db.execute("SELECT id FROM fingerprints LIMIT 1").fetchone()
+                self._send_json(200, {"status": "ok"})
+            elif url.path == "/api/map/points":
+                self._send_json(200, DisplayControl.map_snapshot(
+                    query.get("trial_id", [None])[0], query.get("history", ["0"])[0] == "1"))
+            elif url.path == "/api/database":
+                entries = RFDataBase.get_entries(query.get("signal_class", [None])[0], query.get("session_id", [None])[0])
+                self._send_json(200, {"fingerprints": [e["fingerprint"] for e in entries], "entries": entries})
+            elif url.path.startswith("/api/database/files/"):
+                filename = Path(unquote(url.path.removeprefix("/api/database/files/"))).name
+                entry_id = int(query["id"][0]) if "id" in query else None
+                content = RFDataBase.get_file(filename, entry_id)
+                if content is None:
+                    self._send_json(404, {"error": "Recording file was not found."})
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", mimetypes.guess_type(filename)[0] or "application/octet-stream")
+                self.send_header("Content-Disposition", "inline; filename*=UTF-8''"+quote(filename, safe=""))
+                self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+            elif self._static():
+                super().do_GET()
+            else:
+                self._send_json(404, {"error": "Not found."})
+        except ValueError as err:
+            self._send_json(400, {"error": str(err)})
+        except sqlite3.Error:
+            self._send_json(503, {"error": "Local database is unavailable."})
 
-		if path == "/api/database/upload":
-			filename, content = self._read_upload()
-			if not filename or content is None:
-				self._send_json(400, {"error": "Uploaded file cannot be empty."})
-				return
-			filename = Path(filename).name
-			RFDataBase.add_file(filename, content)
-			self._send_json(201, {
-				"fingerprint": filename,
-				"filename": filename,
-				"size": len(content)
-			})
-			return
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        try:
+            if path == "/api/map/points":
+                self._send_json(201, DisplayControl.record_observation(self._read_json()))
+                return
+            if path == "/api/database/upload":
+                filename, content, fields = self._read_upload()
+                file_upload = True
+            elif path == "/api/database":
+                fields = self._read_json()
+                file_upload = False
+            else:
+                self._send_json(404, {"error": "Not found."})
+                return
+            metadata = []
+            for key in ("signal_class", "session_id"):
+                value = fields.get(key)
+                if value is not None and not isinstance(value, str):
+                    raise ValueError(f"{key} must be text.")
+                metadata.append((value or "").strip() or None)
+            if file_upload:
+                entry_id = RFDataBase.add_file(filename, content, *metadata)
+                self._send_json(201, {"id": entry_id, "fingerprint": filename, "filename": filename, "size": len(content)})
+            else:
+                label = fields.get("fingerprint")
+                if not isinstance(label, str) or not label.strip():
+                    raise ValueError("Fingerprint cannot be empty.")
+                entry_id = RFDataBase.add_fingerprint(label.strip(), *metadata)
+                self._send_json(201, {"id": entry_id, "fingerprint": label.strip()})
+        except (ValueError, TypeError) as err:
+            self._send_json(400, {"error": str(err)})
+        except sqlite3.Error:
+            self._send_json(503, {"error": "Local database is unavailable."})
 
-		self.send_error(404)
-
-	def do_DELETE(self) -> None:
-		"""Remove one fingerprint or uploaded-file entry from persistent storage."""
-		path = urlsplit(self.path).path
-		point_prefix = "/api/map/points/"
-		if path.startswith(point_prefix):
-			point_id = path[len(point_prefix):]
-			if not point_id.isdigit():
-				self._send_json(400, {"error": "Point ID must be an integer."})
-				return
-			if not DisplayControl.remove_point(int(point_id)):
-				self._send_json(404, {"error": "Map point was not found."})
-				return
-			self._send_json(200, {"deleted": True})
-			return
-
-		if path != "/api/database":
-			self.send_error(404)
-			return
-		request = self._read_json()
-		fingerprint = str(request.get("fingerprint", "")).strip()
-		if not RFDataBase.remove_fingerprint(fingerprint):
-			self._send_json(404, {"error": "Fingerprint was not found."})
-			return
-		self._send_json(200, {"deleted": True})
+    def do_DELETE(self):
+        path = urlsplit(self.path).path
+        try:
+            if path.startswith("/api/map/points/"):
+                removed = DisplayControl.remove_point(int(path.removeprefix("/api/map/points/")))
+            elif path == "/api/database":
+                data = self._read_json()
+                label = data.get("fingerprint")
+                if not isinstance(label, str) or not label.strip():
+                    raise ValueError("Fingerprint cannot be empty.")
+                entry_id = int(data["id"]) if "id" in data else None
+                removed = RFDataBase.remove_fingerprint(label.strip(), entry_id)
+            else:
+                self._send_json(404, {"error": "Not found."})
+                return
+            self._send_json(200 if removed else 404, {"deleted": True} if removed else {"error": "Entry was not found."})
+        except (ValueError, TypeError) as err:
+            self._send_json(400, {"error": str(err)})
+        except sqlite3.Error:
+            self._send_json(503, {"error": "Local database is unavailable."})
 
 
-def main() -> None:
-	"""Initialize persistent storage and run the combined frontend/API server."""
-	RFDataBase.initialize_database()
-	request_handler = partial(FrontendHandler, directory=PROJECT_ROOT)
-	server = ThreadingHTTPServer((HOST, PORT), request_handler)
-	print(f"Serving the frontend at http://{HOST}:{PORT}")
-	try:
-		server.serve_forever()
-	except KeyboardInterrupt:
-		pass
-	finally:
-		server.server_close()
+def main():
+    RFDataBase.initialize_database()
+    handler = partial(FrontendHandler, directory=PROJECT_ROOT)
+    with ThreadingHTTPServer((HOST, PORT), handler) as server:
+        print(f"Serving the station at http://{HOST}:{PORT}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":
-	main()
+    main()

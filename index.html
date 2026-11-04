@@ -1,16 +1,77 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <!-- Keep the page responsive and declare its browser character encoding. -->
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Main GUI</title>
-  <!-- Leaflet styles are required by the map created in Menu.js. -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102023">
+  <title>RT Drone Detection</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/station.css">
+  <script defer src="/vendor/leaflet/leaflet.js"></script>
+  <script defer src="/Menu.js"></script>
 </head>
 <body>
-  <!-- Load Leaflet before the application code that uses its global API. -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="Menu.js"></script>
+  <svg class="symbols" aria-hidden="true"><defs>
+    <symbol id="radar" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="7"/><path d="M16 16 26 6"/><circle cx="16" cy="16" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="map-icon" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></symbol>
+    <symbol id="library-icon" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v13c0 4 16 4 16 0V5M4 11c0 4 16 4 16 0"/></symbol>
+  </defs></svg>
+  <header class="mast"><div class="brand"><svg aria-hidden="true"><use href="#radar"/></svg><span>RT Drone Detection</span></div>
+    <span id="connection" class="connection" data-state="pending" role="status">Checking server</span>
+  </header>
+  <main>
+    <section data-view="home" class="screen narrow">
+      <p class="eyebrow">Field station</p><h1 tabindex="-1">Station menu</h1>
+      <div class="menu">
+        <button class="menu-row" data-go="display"><span class="icon"><svg aria-hidden="true"><use href="#map-icon"/></svg></span><span><strong>Display</strong><small>Open the observation map and review incoming evidence.</small></span><span class="chevron" aria-hidden="true">›</span></button>
+        <button class="menu-row" data-go="settings"><span class="icon"><svg aria-hidden="true"><use href="#library-icon"/></svg></span><span><strong>Settings</strong><small>View, add and remove RF fingerprints in the local database.</small></span><span class="chevron" aria-hidden="true">›</span></button>
+      </div>
+      <div class="actions"><button id="retry" hidden>Reconnect</button><button class="quiet" id="exit">Exit</button></div>
+      <p id="home-note" class="notice" role="status"></p>
+    </section>
+    <section data-view="settings" class="screen narrow" hidden>
+      <button class="back" data-go="home">← Station menu</button><p class="eyebrow">RF library</p><h1 tabindex="-1">Settings</h1>
+      <div class="menu">
+        <button class="menu-row" data-go="library"><span><strong>Display database</strong><small>View stored recordings and their session labels.</small></span><span class="chevron" aria-hidden="true">›</span></button>
+        <button class="menu-row" data-go="upload"><span><strong>Add RF fingerprint</strong><small>Save a recording to the library.</small></span><span class="chevron" aria-hidden="true">›</span></button>
+        <button class="menu-row" data-go="remove"><span><strong>Remove RF fingerprint</strong><small>Select a stored entry to delete.</small></span><span class="chevron" aria-hidden="true">›</span></button>
+      </div>
+    </section>
+    <section data-view="library" class="screen narrow" hidden>
+      <button class="back" data-go="settings">← Settings</button><p class="eyebrow">RF library</p><h1 tabindex="-1">Database</h1>
+      <p class="notice" role="status"></p><ul class="entries"></ul>
+    </section>
+    <section data-view="remove" class="screen narrow" hidden>
+      <button class="back" data-go="settings">← Settings</button><p class="eyebrow">RF library</p><h1 tabindex="-1">Remove fingerprint</h1>
+      <p class="notice" role="status"></p><ul class="entries"></ul>
+    </section>
+    <section data-view="upload" class="screen narrow" hidden>
+      <button class="back" data-go="settings">← Settings</button><p class="eyebrow">RF library</p><h1 tabindex="-1">Add fingerprint</h1>
+      <form id="upload-form" class="panel">
+        <label>Recording file<input name="file" type="file" required></label>
+        <div class="fields"><label>Signal class <small>Optional</small><select name="signal_class"><option value="">Unlabeled</option><option value="mini4k">Mini 4K link</option><option value="wifi">Ordinary Wi-Fi</option><option value="bluetooth">Bluetooth</option><option value="background">Background noise</option><option value="unknown">Unknown</option></select></label>
+        <label>Recording session <small>Optional</small><input name="session_id" type="text" placeholder="Session ID"></label></div>
+        <button type="submit" class="primary">Save recording</button><p class="notice" role="status"></p>
+      </form>
+    </section>
+    <section data-view="file" class="screen" hidden>
+      <button class="back" data-go="library">← Database</button><p class="eyebrow">File preview</p><h1 tabindex="-1">Recording</h1>
+      <iframe id="preview" title="Stored recording preview" sandbox></iframe>
+    </section>
+    <section data-view="display" class="screen map-screen" hidden>
+      <button class="back" data-go="home">← Station menu</button><p class="eyebrow">Monitoring</p><h1 tabindex="-1">Observation map</h1>
+      <div class="map-layout">
+        <div class="canvas-wrap"><div id="map" aria-label="Map of reported locations and RF bearings"></div>
+        <div class="map-key"><span><i class="key-point"></i>Reported position</span><span><i class="key-sector"></i>RF bearing</span><span><i class="key-demo"></i>Test point</span></div></div>
+        <aside class="evidence"><h2>Source observations</h2>
+          <p id="feed-status" class="notice" role="status"></p><ul id="feed" class="events"></ul>
+          <div class="map-tools"><button id="test-point">Run 10s point test</button><p>Test points are simulated. Sector length is a drawing scale, not a distance estimate.</p>
+          <p id="map-status" role="status"></p><p id="tile-status" role="status"></p><p id="test-status" role="status"></p></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <footer><span>Local detection station</span><span>v0.0.5</span></footer>
 </body>
 </html>
