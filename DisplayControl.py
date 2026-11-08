@@ -71,6 +71,7 @@ def _projection(data, previous, source):
             ("bearing_deg", 0, 360), ("reference_heading_deg", 0, 360),
             ("uncertainty_deg", 0, 180), ("score", 0, 1), ("frequency_hz", 0, None),
             ("strength_db", None, None), ("rejection_threshold", 0, None),
+            ("mahalanobis_distance", 0, None),
         ):
             if field in data:
                 result[field] = _number(data[field], field, low, high)
@@ -79,9 +80,21 @@ def _projection(data, previous, source):
         result["classification"] = data.get("classification", previous.get("classification", "unknown"))
         if not isinstance(result["classification"], str) or result["classification"] not in CLASSES:
             raise ValueError("Unsupported RF classification.")
-        for field in ("model_version", "calibration_id"):
+        for field in ("model_version", "calibration_id", "recording_session_id"):
             if field in data:
                 result[field] = _text(data[field], field, optional=True)
+        if "fingerprint_id" in data:
+            entry_id = data["fingerprint_id"]
+            if type(entry_id) is not int or entry_id <= 0:
+                raise ValueError("fingerprint_id must be a positive integer.")
+            result["fingerprint_id"] = entry_id
+        if "class_mapping" in data:
+            mapping = data["class_mapping"]
+            if (not isinstance(mapping, list) or len(mapping) != 4
+                    or any(not isinstance(name, str) for name in mapping)
+                    or set(mapping) != CLASSES - {"unknown"}):
+                raise ValueError("class_mapping must list the four known RF classes in model-output order.")
+            result["class_mapping"] = mapping
     return result
 
 

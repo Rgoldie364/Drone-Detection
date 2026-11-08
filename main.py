@@ -2,6 +2,7 @@
 
 import json
 import mimetypes
+import os
 import sqlite3
 from email.parser import BytesParser
 from email.policy import default
@@ -12,10 +13,30 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import DisplayControl
 import RFDataBase
+from DetectorBridge import DetectorService, DetectorUnavailable, RecordingNotFound
 
 HOST = "127.0.0.1"
 PORT = 8000
 PROJECT_ROOT = Path(__file__).resolve().parent
+
+
+def process_detection(data, detector_service):
+    """Feed one database recording through the AI and the normal event writer."""
+    context_fields = {"trial_id", "event_key", "observation_id", "label", "frequency_hz",
+                      "strength_db", "receiver_latitude", "receiver_longitude",
+                      "reference_heading_deg", "calibration_id"}
+    unsupported = data.keys() - context_fields - {"fingerprint_id"}
+    if unsupported:
+        raise ValueError("Unsupported detection fields: " + ", ".join(sorted(unsupported)))
+    if detector_service is None:
+        raise DetectorUnavailable("No detector service is attached to the station.")
+    result = detector_service.classify_recording(data.get("fingerprint_id"))
+    observation = dict(result)
+    observation.update({key: data[key] for key in context_fields if key in data})
+    observation.setdefault("event_key", f"recording-{result['fingerprint_id']}")
+    observation.setdefault("observation_id", f"detector:{result['model_version']}:{result['fingerprint_id']}")
+    event = DisplayControl.record_observation(observation)
+    return {"result": result, "event": event}
 
 
 class FrontendHandler(SimpleHTTPRequestHandler):
@@ -81,6 +102,10 @@ class FrontendHandler(SimpleHTTPRequestHandler):
             elif url.path == "/api/map/points":
                 self._send_json(200, DisplayControl.map_snapshot(
                     query.get("trial_id", [None])[0], query.get("history", ["0"])[0] == "1"))
+            elif url.path == "/api/detector/status":
+                service = getattr(self.server, "detector_service", None)
+                self._send_json(200, service.status() if service else
+                                {"status": "unavailable", "error": "No detector service is attached to the station."})
             elif url.path == "/api/database":
                 entries = RFDataBase.get_entries(query.get("signal_class", [None])[0], query.get("session_id", [None])[0])
                 self._send_json(200, {"fingerprints": [e["fingerprint"] for e in entries], "entries": entries})
@@ -112,6 +137,10 @@ class FrontendHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         try:
+            if path == "/api/detector/classify":
+                self._send_json(201, process_detection(
+                    self._read_json(), getattr(self.server, "detector_service", None)))
+                return
             if path == "/api/map/points":
                 self._send_json(201, DisplayControl.record_observation(self._read_json()))
                 return
@@ -139,6 +168,10 @@ class FrontendHandler(SimpleHTTPRequestHandler):
                     raise ValueError("Fingerprint cannot be empty.")
                 entry_id = RFDataBase.add_fingerprint(label.strip(), *metadata)
                 self._send_json(201, {"id": entry_id, "fingerprint": label.strip()})
+        except DetectorUnavailable as err:
+            self._send_json(503, {"error": str(err)})
+        except RecordingNotFound as err:
+            self._send_json(404, {"error": str(err)})
         except (ValueError, TypeError) as err:
             self._send_json(400, {"error": str(err)})
         except sqlite3.Error:
@@ -166,11 +199,23 @@ class FrontendHandler(SimpleHTTPRequestHandler):
             self._send_json(503, {"error": "Local database is unavailable."})
 
 
-def main():
+def create_server(host=HOST, port=PORT, detector_service=None):
     RFDataBase.initialize_database()
+    if detector_service is None:
+        checkpoint = os.environ.get("DRONE_DETECTOR_CHECKPOINT")
+        if checkpoint and not Path(checkpoint).is_absolute():
+            checkpoint = PROJECT_ROOT / checkpoint
+        detector_service = DetectorService.from_checkpoint(checkpoint)
     handler = partial(FrontendHandler, directory=PROJECT_ROOT)
-    with ThreadingHTTPServer((HOST, PORT), handler) as server:
+    server = ThreadingHTTPServer((host, port), handler)
+    server.detector_service = detector_service
+    return server
+
+
+def main():
+    with create_server() as server:
         print(f"Serving the station at http://{HOST}:{PORT}", flush=True)
+        print(f"Detector: {server.detector_service.status()}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

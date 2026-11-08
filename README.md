@@ -75,6 +75,20 @@ For a controlled trial, set **DRONE_ASSOCIATION_WINDOW_SECONDS** to the chosen w
 
 To run the regression tests from the repository root, use **python -m unittest discover -s tests -v** (or **py -3** / **python3** in place of **python**).
 
+## Connect the RF detector
+
+The optional `DetectorBridge.py` connects stored recordings to the unchanged
+`detector.py` AI and feeds its results through `main.py` into the existing map
+and trial log. Install `requirements-detector.txt`, then provide a trained model
+and calibrated OOD state with **DRONE_DETECTOR_CHECKPOINT** or the Python service
+interface. **GET /api/detector/status** reports readiness;
+**POST /api/detector/classify** processes a **fingerprint_id** from the library.
+
+No trained weights are included. The station still runs when inference is
+unconfigured. The provisional spectrogram reader can be replaced when the
+recording format is settled. See the [detector connection guide](docs/detector-integration.md)
+for configuration, input contracts, request examples, and testing.
+
 ## Project documents
 
 - [Functional and nonfunctional requirements](docs/Multifactor%20Drone%20Identification%20Requirements.docx)
