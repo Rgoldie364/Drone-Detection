@@ -202,7 +202,7 @@ class FrontendHandler(SimpleHTTPRequestHandler):
 def create_server(host=HOST, port=PORT, detector_service=None):
     RFDataBase.initialize_database()
     if detector_service is None:
-        checkpoint = os.environ.get("DRONE_DETECTOR_CHECKPOINT")
+        checkpoint = os.environ.get("DRONE_DETECTOR_CHECKPOINT", "cnn_model1.pth")
         if checkpoint and not Path(checkpoint).is_absolute():
             checkpoint = PROJECT_ROOT / checkpoint
         detector_service = DetectorService.from_checkpoint(checkpoint)

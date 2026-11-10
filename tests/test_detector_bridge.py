@@ -82,7 +82,7 @@ class OptionalDetectorTests(DatabaseTestCase):
             self.assertIn("PyTorch missing", status["error"])
 
 
-HAS_AI = all(importlib.util.find_spec(name) is not None for name in ("torch", "numpy"))
+HAS_AI = all(importlib.util.find_spec(name) is not None for name in ("torch", "numpy", "PIL"))
 
 
 @unittest.skipUnless(HAS_AI, "Install requirements-detector.txt to run real AI integration tests")
@@ -91,8 +91,8 @@ class DetectorIntegrationTests(DatabaseTestCase):
     def setUpClass(cls):
         import numpy
         import torch
-        import detector
-        cls.np, cls.torch, cls.ai = numpy, torch, detector
+        import detector2
+        cls.np, cls.torch, cls.ai = numpy, torch, detector2
         cls.threads = torch.get_num_threads()
         torch.set_num_threads(1)
 
@@ -103,7 +103,7 @@ class DetectorIntegrationTests(DatabaseTestCase):
     def configured(self, mapping=None):
         # Controlled weights make class mapping deterministic. This is a test
         # fixture, not a trained model or an accuracy claim.
-        model = self.ai.DroneRF_CNN()
+        model = self.ai.DroneRF_CNN(num_classes=4)
         with self.torch.no_grad():
             for parameter in model.parameters():
                 parameter.zero_()
@@ -119,7 +119,7 @@ class DetectorIntegrationTests(DatabaseTestCase):
 
     def recording(self, array=None, **labels):
         payload = io.BytesIO()
-        self.np.save(payload, self.np.ones((8, 8), dtype="float32") if array is None else array)
+        self.np.save(payload, self.np.ones((3, 8, 8), dtype="float32") if array is None else array)
         return RFDataBase.add_file("capture.npy", payload.getvalue(), **labels)
 
     def test_real_inference_reaches_http_map_and_durable_trial_history(self):
@@ -172,7 +172,8 @@ class DetectorIntegrationTests(DatabaseTestCase):
         ood.class_means = {index: self.torch.ones(64) for index in range(4)}
         service.configure(model, ood, model_version="rejection-fixture",
                           class_mapping=["mini4k", "wifi", "bluetooth", "background"])
-        with patch.object(ood, "fit", side_effect=AssertionError("Must not fit during inference")):
+        with patch.object(ood, "fit", side_effect=AssertionError("Must not fit during inference")), \
+                patch.object(ood, "calibrate_threshold", side_effect=AssertionError("Must not calibrate during inference")):
             response = process_detection({"fingerprint_id": self.recording()}, service)
         self.assertEqual(response["result"]["classification"], "unknown")
         self.assertEqual(response["result"]["mahalanobis_distance"], 8)
@@ -197,15 +198,17 @@ class DetectorIntegrationTests(DatabaseTestCase):
             DetectorService().configure(model, self.ai.MahalanobisOOD(), model_version="unfitted",
                                        class_mapping=service.status()["class_mapping"])
         with self.assertRaises(ValueError):
-            DetectorService().configure(model, ood, model_version="bad-mapping", class_mapping=["mini4k"] * 4)
+            DetectorService().configure(model, ood, model_version="bad-mapping", class_mapping=["mini4k"] * 3)
 
     def test_invalid_recordings_and_client_fields_fail_without_writing_events(self):
         service, _, _ = self.configured()
         self.serve(service)
         bad_ids = [RFDataBase.add_fingerprint("label-only"), RFDataBase.add_file("iq.bin", b"IQ"),
                    self.recording(self.np.zeros((4, 4))),
-                   self.recording(self.np.full((8, 8), self.np.nan)),
-                   self.recording(self.np.zeros((2, 1, 8, 8))),
+                   self.recording(self.np.full((3, 8, 8), self.np.nan)),
+                   self.recording(self.np.zeros((2, 3, 8, 8))),
+                   self.recording(self.np.zeros((1, 1, 8, 8))),
+                   self.recording(self.np.zeros((8, 8, 3))),
                    self.recording(self.np.array([[object()]], dtype=object)),
                    self.recording(self.np.ones((8, 8), dtype=complex))]
         for entry_id in bad_ids + [True, "1", -1]:
@@ -222,7 +225,7 @@ class DetectorIntegrationTests(DatabaseTestCase):
 
     def test_parallel_retries_share_event_and_reader_is_replaceable(self):
         service, model, ood = self.configured()
-        service = DetectorService(recording_reader=lambda _: self.torch.ones(1, 1, 8, 8))
+        service = DetectorService(recording_reader=lambda _: self.torch.ones(1, 3, 8, 8))
         service.configure(model, ood, model_version="custom-reader-v1",
                           class_mapping=["mini4k", "wifi", "bluetooth", "background"])
         entry_id = RFDataBase.add_file("future-format.bin", b"custom-format")
@@ -233,10 +236,10 @@ class DetectorIntegrationTests(DatabaseTestCase):
         self.assertEqual(len(DisplayControl.map_snapshot("concurrent", True)["observations"]), 1)
 
     def test_reader_accepts_single_sample_shapes_and_reports_model_failures(self):
-        for shape in ((8, 8), (1, 8, 8), (1, 1, 8, 8)):
+        for shape in ((3, 8, 8), (1, 3, 8, 8)):
             content = io.BytesIO()
             self.np.save(content, self.np.zeros(shape))
-            self.assertEqual(tuple(read_spectrogram(content.getvalue()).shape), (1, 1, 8, 8))
+            self.assertEqual(tuple(read_spectrogram(content.getvalue()).shape), (1, 3, 8, 8))
         service, _, _ = self.configured()
         entry_id = self.recording()
         with patch.object(self.ai, "classify_spectrograms", side_effect=RuntimeError("device lost")):
@@ -251,6 +254,105 @@ class DetectorIntegrationTests(DatabaseTestCase):
             with self.assertRaisesRegex(DetectorUnavailable, "reader unavailable"):
                 process_detection({"fingerprint_id": entry_id}, service)
         self.assertEqual(DisplayControl.get_points(), [])
+
+    def test_image_reader_matches_training_rgb_normalization(self):
+        from PIL import Image
+        pixels = self.np.zeros((8, 8, 3), dtype="uint8")
+        pixels[:, :, 1] = 128
+        pixels[:, :, 2] = 255
+        payload = io.BytesIO()
+        Image.fromarray(pixels).save(payload, format="PNG")
+        sample = read_spectrogram(payload.getvalue())
+        expected = (self.torch.tensor([0, 128, 255], dtype=self.torch.float32) / 255.0 - 0.5) / 0.5
+        self.assertEqual(tuple(sample.shape), (1, 3, 8, 8))
+        self.torch.testing.assert_close(sample[0, :, 0, 0], expected, rtol=0, atol=0)
+        self.assertTrue((sample[0, :, -1, -1] == expected).all())
+        gray = io.BytesIO()
+        Image.new("L", (8, 8), 255).save(gray, format="PNG")
+        self.assertTrue((read_spectrogram(gray.getvalue()) == 1).all())
+        service, _, _ = self.configured()
+        entry_id = RFDataBase.add_file("spectrogram.png", payload.getvalue())
+        self.assertEqual(service.classify_recording(entry_id)["classification"], "mini4k")
+
+    def test_supplied_checkpoint_loads_by_default_and_logs_raw_cnn_results(self):
+        from PIL import Image
+        with patch.dict(os.environ, {}, clear=True):
+            server = create_server(port=0)
+        self.addCleanup(server.server_close)
+        service = server.detector_service
+        status = service.status()
+        self.assertEqual(status["status"], "ready")
+        self.assertEqual((status["num_classes"], status["input_channels"]), (37, 3))
+        self.assertTrue(status["model_version"].startswith("cnn_model1.pth:"))
+        self.assertFalse(status["ood_calibrated"])
+        self.assertIsNone(status["class_names"])
+        self.assertIsNone(status["class_mapping"])
+        self.assertIsNone(status["rejection_threshold"])
+        payload = io.BytesIO()
+        Image.new("RGB", (16, 16), (0, 128, 255)).save(payload, format="PNG")
+        entry_id = RFDataBase.add_file("spectrogram.png", payload.getvalue(), "mini4k", "model1-test")
+        # Compare the service result with a direct forward pass of the trained weights.
+        expected = self.ai.DroneRF_CNN(num_classes=37)
+        checkpoint_path = Path(__file__).resolve().parents[1] / "cnn_model1.pth"
+        expected.load_state_dict(self.torch.load(checkpoint_path, map_location="cpu", weights_only=True))
+        expected.eval()
+        with self.torch.no_grad():
+            probabilities = self.torch.softmax(expected(read_spectrogram(payload.getvalue())), dim=1)
+        self.serve(service)
+        response = self.request("/api/detector/classify", {"fingerprint_id": entry_id, "trial_id": "trained"})
+        result = response["result"]
+        self.assertEqual(result["prediction_index"], probabilities.argmax(dim=1).item())
+        self.assertAlmostEqual(result["score"], probabilities.max().item())
+        self.assertIsNone(result["prediction_label"])
+        self.assertIsNone(result["ood_rejected"])
+        self.assertIsNone(result["mahalanobis_distance"])
+        self.assertEqual(result["classification_reason"], "ood_unavailable")
+        self.assertEqual(result["classification"], "unknown")
+        self.assertIsNone(response["event"]["first_alert_at"])
+        evidence = self.request("/api/map/points?trial_id=trained&history=1")["observations"][0]["evidence"]
+        for field in ("prediction_index", "prediction_label", "ood_calibrated", "ood_rejected",
+                      "class_names", "class_mapping", "classification_reason", "score"):
+            self.assertEqual(evidence[field], result[field])
+
+    def test_output_count_and_metadata_are_independent_of_legacy_four_classes(self):
+        model = self.ai.DroneRF_CNN(num_classes=37)
+        with self.torch.no_grad():
+            for parameter in model.parameters():
+                parameter.zero_()
+            model.classifier.bias[36] = 5
+        ood = self.ai.MahalanobisOOD()
+        ood.class_means = {index: self.torch.zeros(64) for index in range(37)}
+        ood.inverse_covariance = self.torch.eye(64)
+        ood.threshold = 1.0
+        names = [f"fixture-class-{index}" for index in range(37)]
+        mapping = ["background"] * 36 + ["mini4k"]
+        service = DetectorService()
+        service.configure(model, model_version="37-classes-uncalibrated", class_names=names, class_mapping=mapping)
+        entry_id = self.recording()
+        self.assertEqual(service.classify_recording(entry_id)["classification"], "unknown")
+        service.configure(model, ood, model_version="37-classes-calibrated", class_names=names, class_mapping=mapping)
+        response = process_detection({"fingerprint_id": entry_id}, service)
+        self.assertEqual(response["result"]["prediction_index"], 36)
+        self.assertEqual(response["result"]["prediction_label"], names[36])
+        self.assertEqual(response["result"]["classification"], "mini4k")
+        self.assertIsNotNone(response["event"]["first_alert_at"])
+        self.assertEqual(response["event"]["class_mapping"], mapping)
+        service.configure(model, ood, model_version="unmapped")
+        self.assertEqual(service.classify_recording(entry_id)["classification_reason"], "class_unmapped")
+        with self.assertRaises(ValueError):
+            service.configure(model, model_version="wrong-name-count", class_names=names[:4])
+        with self.assertRaises(ValueError):
+            service.configure(model, model_version="wrong-mapping-count", class_mapping=mapping[:4])
+
+    def test_legacy_single_channel_weights_are_rejected(self):
+        model = self.ai.DroneRF_CNN(num_classes=4)
+        weights = model.state_dict()
+        weights["conv_layers.0.weight"] = weights["conv_layers.0.weight"][:, :1]
+        target = self.directory / "old-model.pth"
+        self.torch.save(weights, target)
+        status = DetectorService.from_checkpoint(target).status()
+        self.assertEqual(status["status"], "unavailable")
+        self.assertIn("size mismatch", status["error"])
 
 
 if __name__ == "__main__":

@@ -80,7 +80,7 @@ def _projection(data, previous, source):
         result["classification"] = data.get("classification", previous.get("classification", "unknown"))
         if not isinstance(result["classification"], str) or result["classification"] not in CLASSES:
             raise ValueError("Unsupported RF classification.")
-        for field in ("model_version", "calibration_id", "recording_session_id"):
+        for field in ("model_version", "calibration_id", "recording_session_id", "prediction_label"):
             if field in data:
                 result[field] = _text(data[field], field, optional=True)
         if "fingerprint_id" in data:
@@ -90,11 +90,32 @@ def _projection(data, previous, source):
             result["fingerprint_id"] = entry_id
         if "class_mapping" in data:
             mapping = data["class_mapping"]
-            if (not isinstance(mapping, list) or len(mapping) != 4
-                    or any(not isinstance(name, str) for name in mapping)
-                    or set(mapping) != CLASSES - {"unknown"}):
-                raise ValueError("class_mapping must list the four known RF classes in model-output order.")
+            if mapping is not None and (not isinstance(mapping, list) or not mapping
+                    or any(not isinstance(name, str) or name not in CLASSES for name in mapping)):
+                raise ValueError("class_mapping must list supported station classes in model-output order.")
             result["class_mapping"] = mapping
+        if "class_names" in data:
+            names = data["class_names"]
+            if names is not None and (not isinstance(names, list) or not names
+                    or any(not isinstance(name, str) or not name.strip() for name in names)):
+                raise ValueError("class_names must list nonempty training labels.")
+            result["class_names"] = names
+        if "prediction_index" in data:
+            index = data["prediction_index"]
+            if index is not None and (type(index) is not int or index < 0):
+                raise ValueError("prediction_index must be a nonnegative integer.")
+            result["prediction_index"] = index
+        for field in ("ood_calibrated", "ood_rejected"):
+            if field in data:
+                value = data[field]
+                if value is not None and not isinstance(value, bool):
+                    raise ValueError(f"{field} must be a boolean or null.")
+                result[field] = value
+        if "classification_reason" in data:
+            reason = data["classification_reason"]
+            if reason not in ("accepted", "ood_rejected", "ood_unavailable", "class_unmapped"):
+                raise ValueError("Unsupported classification_reason.")
+            result["classification_reason"] = reason
     return result
 
 

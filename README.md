@@ -77,17 +77,19 @@ To run the regression tests from the repository root, use **python -m unittest d
 
 ## Connect the RF detector
 
-The optional `DetectorBridge.py` connects stored recordings to the unchanged
-`detector.py` AI and feeds its results through `main.py` into the existing map
-and trial log. Install `requirements-detector.txt`, then provide a trained model
-and calibrated OOD state with **DRONE_DETECTOR_CHECKPOINT** or the Python service
-interface. **GET /api/detector/status** reports readiness;
+The optional `DetectorBridge.py` connects stored RF spectrograms to the unchanged
+`detector2.py` AI and feeds results through `main.py` into the existing map and
+trial log. Install `requirements-detector.txt`; the station loads the trained
+**cnn_model1.pth** by default. **GET /api/detector/status** reports readiness;
 **POST /api/detector/classify** processes a **fingerprint_id** from the library.
 
-No trained weights are included. The station still runs when inference is
-unconfigured. The provisional spectrogram reader can be replaced when the
-recording format is settled. See the [detector connection guide](docs/detector-integration.md)
-for configuration, input contracts, request examples, and testing.
+The model takes three-channel inputs and has 37 outputs. The reader accepts RGB
+spectrogram images using the preprocessing in `test.py`, or preprocessed
+three-channel `.npy` arrays. Class names/mapping and OOD calibration remain unset:
+raw predicted indices and confidence are logged, while station classification
+stays Unknown without an accepted drone alert. The station still runs if AI
+setup fails. See the [detector connection guide](docs/detector-integration.md)
+for configuration, request examples, and testing.
 
 ## Project documents
 
