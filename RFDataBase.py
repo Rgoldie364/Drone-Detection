@@ -79,6 +79,14 @@ def get_fingerprints() -> list[str]:
     return [entry["fingerprint"] for entry in get_entries()]
 
 
+def get_recording(entry_id):
+    """Read one recording and its labels together, using its stable database ID."""
+    with database_connection() as db:
+        row = db.execute("SELECT id, fingerprint, filename, content, signal_class, session_id "
+                         "FROM fingerprints WHERE id = ?", (entry_id,)).fetchone()
+        return dict(row) if row else None
+
+
 def add_fingerprint(fingerprint, signal_class=None, session_id=None):
     with database_connection() as db:
         return db.execute("INSERT INTO fingerprints(fingerprint, signal_class, session_id) "

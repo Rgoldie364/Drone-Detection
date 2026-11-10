@@ -31,7 +31,7 @@ The **Server connected** indicator checks the local server and database. Browser
 
 ## Use the existing screens
 
-- **Display** shows a point for a valid reported aircraft position and a sector for a measured RF bearing. Its vertex is the recorded receiver position. The drawn length does not represent range. Missing positions, unknown classes and receiver faults have text labels. **Run 10s point test** draws a clearly labeled simulated point that expires automatically.
+- **Display** shows a point for a valid reported aircraft position and a sector for a measured RF bearing. Its vertex is the recorded receiver position. The drawn length does not represent range. Missing positions, unknown classes and receiver faults have text labels.
 - **Settings** opens the fingerprint library. Add a file with an optional signal class and recording-session ID, preview a stored file, or remove a selected entry. Files with the same name retain distinct IDs.
 
 The server upgrades **rf_database.sqlite3** beside **main.py** on startup. Existing fingerprints, file contents and IDs survive the upgrade. Removing an observation from the map dismisses it from the active display. Its trial evidence stays in SQLite.
@@ -74,6 +74,22 @@ For a controlled trial, set **DRONE_ASSOCIATION_WINDOW_SECONDS** to the chosen w
 | GET /api/database/files/{filename}?id={id} | Read the exact uploaded entry, including when filenames repeat. |
 
 To run the regression tests from the repository root, use **python -m unittest discover -s tests -v** (or **py -3** / **python3** in place of **python**).
+
+## Connect the RF detector
+
+The optional `DetectorBridge.py` connects stored RF spectrograms to the unchanged
+`detector2.py` AI and feeds results through `main.py` into the existing map and
+trial log. Install `requirements-detector.txt`; the station loads the trained
+**cnn_model1.pth** by default. **GET /api/detector/status** reports readiness;
+**POST /api/detector/classify** processes a **fingerprint_id** from the library.
+
+The model takes three-channel inputs and has 37 outputs. The reader accepts RGB
+spectrogram images using the preprocessing in `test.py`, or preprocessed
+three-channel `.npy` arrays. Class names/mapping and OOD calibration remain unset:
+raw predicted indices and confidence are logged, while station classification
+stays Unknown without an accepted drone alert. The station still runs if AI
+setup fails. See the [detector connection guide](docs/detector-integration.md)
+for configuration, request examples, and testing.
 
 ## Project documents
 

@@ -10,7 +10,7 @@ from uuid import uuid4
 from RFDataBase import database_connection
 
 STARTED_AT = time.time()
-SOURCES = {"remote_id", "rf", "manual", "test"}
+SOURCES = {"remote_id", "rf", "manual"}
 CLASSES = {"mini4k", "wifi", "bluetooth", "background", "unknown"}
 
 
@@ -71,6 +71,7 @@ def _projection(data, previous, source):
             ("bearing_deg", 0, 360), ("reference_heading_deg", 0, 360),
             ("uncertainty_deg", 0, 180), ("score", 0, 1), ("frequency_hz", 0, None),
             ("strength_db", None, None), ("rejection_threshold", 0, None),
+            ("mahalanobis_distance", 0, None),
         ):
             if field in data:
                 result[field] = _number(data[field], field, low, high)
@@ -79,9 +80,42 @@ def _projection(data, previous, source):
         result["classification"] = data.get("classification", previous.get("classification", "unknown"))
         if not isinstance(result["classification"], str) or result["classification"] not in CLASSES:
             raise ValueError("Unsupported RF classification.")
-        for field in ("model_version", "calibration_id"):
+        for field in ("model_version", "calibration_id", "recording_session_id", "prediction_label"):
             if field in data:
                 result[field] = _text(data[field], field, optional=True)
+        if "fingerprint_id" in data:
+            entry_id = data["fingerprint_id"]
+            if type(entry_id) is not int or entry_id <= 0:
+                raise ValueError("fingerprint_id must be a positive integer.")
+            result["fingerprint_id"] = entry_id
+        if "class_mapping" in data:
+            mapping = data["class_mapping"]
+            if mapping is not None and (not isinstance(mapping, list) or not mapping
+                    or any(not isinstance(name, str) or name not in CLASSES for name in mapping)):
+                raise ValueError("class_mapping must list supported station classes in model-output order.")
+            result["class_mapping"] = mapping
+        if "class_names" in data:
+            names = data["class_names"]
+            if names is not None and (not isinstance(names, list) or not names
+                    or any(not isinstance(name, str) or not name.strip() for name in names)):
+                raise ValueError("class_names must list nonempty training labels.")
+            result["class_names"] = names
+        if "prediction_index" in data:
+            index = data["prediction_index"]
+            if index is not None and (type(index) is not int or index < 0):
+                raise ValueError("prediction_index must be a nonnegative integer.")
+            result["prediction_index"] = index
+        for field in ("ood_calibrated", "ood_rejected"):
+            if field in data:
+                value = data[field]
+                if value is not None and not isinstance(value, bool):
+                    raise ValueError(f"{field} must be a boolean or null.")
+                result[field] = value
+        if "classification_reason" in data:
+            reason = data["classification_reason"]
+            if reason not in ("accepted", "ood_rejected", "ood_unavailable", "class_unmapped"):
+                raise ValueError("Unsupported classification_reason.")
+            result["classification_reason"] = reason
     return result
 
 
@@ -204,11 +238,6 @@ def record_observation(data):
 
 def add_point(label, latitude, longitude):
     return record_observation(dict(label=label, latitude=latitude, longitude=longitude))
-
-
-def add_temporary_point(label, latitude, longitude, lifetime_seconds=10):
-    return record_observation(dict(label=label, latitude=latitude, longitude=longitude,
-                                   source="test", lifetime_seconds=lifetime_seconds))
 
 
 def map_snapshot(trial=None, history=False):

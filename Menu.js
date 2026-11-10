@@ -191,15 +191,14 @@
 
   function showDisplay() {
     const signal = screenRequests.signal;
-    const feed = $("feed"), test = $("test-point");
+    const feed = $("feed");
     const layers = new Map();
-    let map = null, browserMarker = null, watch = null, browserLocation = null;
+    let map = null, browserMarker = null, watch = null;
     let busy = false, framedEvidence = false, usedBrowserCenter = false, lastList = null;
     feed.replaceChildren();
     $("feed-status").textContent = "Reading observations…";
     $("map-status").textContent = "";
     $("tile-status").textContent = "";
-    $("test-status").textContent = "";
     if (window.L) {
       map = L.map("map").setView([25, 0], 2);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -209,11 +208,10 @@
     } else {
       $("map-status").textContent = "Map controls unavailable. Source observations appear below.";
     }
-    test.disabled = !map;
     if (map && navigator.geolocation) {
       watch = navigator.geolocation.watchPosition(position => {
         if (signal.aborted) return;
-        browserLocation = [position.coords.latitude, position.coords.longitude];
+        const browserLocation = [position.coords.latitude, position.coords.longitude];
         if (!browserMarker) {
           browserMarker = L.circleMarker(browserLocation, { radius: 5, color: "#265583", fillOpacity: 1 })
             .addTo(map).bindTooltip("Browser location");
@@ -302,31 +300,11 @@
       }
     }
 
-    test.onclick = async () => {
-      if (!map) return;
-      const c = map.getCenter();
-      const aim = destination(browserLocation || [c.lat, c.lng], Math.random()*360, 150 + Math.random()*550);
-      test.disabled = true;
-      try {
-        await api("/api/map/points", jsonOptions("POST", { source: "test", label: "10s map test",
-          latitude: aim[0], longitude: ((aim[1]+540)%360)-180, lifetime_seconds: 10 }));
-        if (!signal.aborted) {
-          map.setView(aim, Math.max(map.getZoom(), 15));
-          $("test-status").textContent = "Simulated point added for 10 seconds.";
-          await refresh();
-        }
-      } catch (err) {
-        if (!signal.aborted) $("test-status").textContent = err.message;
-      } finally {
-        if (!signal.aborted) test.disabled = false;
-      }
-    };
     refresh();
     const timer = setInterval(refresh, 2000);
     return () => {
       clearInterval(timer);
       if (watch !== null) navigator.geolocation.clearWatch(watch);
-      test.onclick = null;
       if (map) map.remove();
     };
   }
