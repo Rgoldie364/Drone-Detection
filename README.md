@@ -31,7 +31,7 @@ The **Server connected** indicator checks the local server and database. Browser
 
 ## Use the existing screens
 
-- **Display** shows a point for a valid reported aircraft position and a sector for a measured RF bearing. Its vertex is the recorded receiver position. The drawn length does not represent range. Missing positions, unknown classes and receiver faults have text labels. **Run 10s point test** draws a clearly labeled simulated point that expires automatically.
+- **Display** shows a point for a valid reported aircraft position and a sector for a measured RF bearing. Its vertex is the recorded receiver position. The drawn length does not represent range. Missing positions, unknown classes and receiver faults have text labels.
 - **Settings** opens the fingerprint library. Add a file with an optional signal class and recording-session ID, preview a stored file, or remove a selected entry. Files with the same name retain distinct IDs.
 
 The server upgrades **rf_database.sqlite3** beside **main.py** on startup. Existing fingerprints, file contents and IDs survive the upgrade. Removing an observation from the map dismisses it from the active display. Its trial evidence stays in SQLite.

@@ -10,7 +10,7 @@ from uuid import uuid4
 from RFDataBase import database_connection
 
 STARTED_AT = time.time()
-SOURCES = {"remote_id", "rf", "manual", "test"}
+SOURCES = {"remote_id", "rf", "manual"}
 CLASSES = {"mini4k", "wifi", "bluetooth", "background", "unknown"}
 
 
@@ -238,11 +238,6 @@ def record_observation(data):
 
 def add_point(label, latitude, longitude):
     return record_observation(dict(label=label, latitude=latitude, longitude=longitude))
-
-
-def add_temporary_point(label, latitude, longitude, lifetime_seconds=10):
-    return record_observation(dict(label=label, latitude=latitude, longitude=longitude,
-                                   source="test", lifetime_seconds=lifetime_seconds))
 
 
 def map_snapshot(trial=None, history=False):

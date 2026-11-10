@@ -89,17 +89,18 @@ class StationTests(unittest.TestCase):
         self.assertEqual(display.get_points()[0]["first_alert_at"], rf["first_alert_at"])
         self.assertEqual(len(display.map_snapshot("T1", True)["observations"]), 5)
 
-    def test_out_of_window_invalid_coordinates_and_expired_test_points(self):
+    def test_out_of_window_invalid_coordinates_and_expired_observations(self):
         with patch.object(display.time, "time", return_value=50):
             rf = self.record("rf", receiver_latitude=0, receiver_longitude=0, bearing_deg=0, uncertainty_deg=10)
-            demo = display.add_temporary_point("demo", 0, 0, 10)
+            temporary = display.record_observation(dict(
+                source="manual", label="Temporary reference", latitude=0, longitude=0, lifetime_seconds=10))
         with patch.object(display.time, "time", return_value=61):
             self.record("remote_id", aircraft_id="late", latitude=1, longitude=0)
             invalid = self.record("remote_id", latitude=160, longitude=0)
             self.assertIsNotNone(invalid["first_alert_at"])
             self.assertIsNone(invalid["latitude"])
             self.assertIsNone(next(p for p in display.get_points() if p["id"] == rf["id"])["linked_event_id"])
-            self.assertNotIn(demo["id"], [p["id"] for p in display.get_points()])
+            self.assertNotIn(temporary["id"], [p["id"] for p in display.get_points()])
             self.assertTrue(display.remove_point(rf["id"]))
             self.assertNotIn(rf["id"], [p["id"] for p in display.get_points()])
             self.assertIn(rf["id"], [p["id"] for p in display.map_snapshot("T1", True)["points"]])
