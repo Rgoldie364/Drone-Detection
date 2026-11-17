@@ -73,7 +73,7 @@ For a controlled trial, set **DRONE_ASSOCIATION_WINDOW_SECONDS** to the chosen w
 | POST /api/database/upload | Upload multipart **file** with optional **signal_class** and **session_id**. |
 | GET /api/database/files/{filename}?id={id} | Read the exact uploaded entry, including when filenames repeat. |
 
-To run the regression tests from the repository root, use **python -m unittest discover -s tests -v** (or **py -3** / **python3** in place of **python**).
+For the documented test cases and JSON results, see the [testing guide](docs/testing.md). Run **python tests/run_tests.py --require-ai** after installing **requirements-detector.txt**. The strict run requires all 40 automated cases to pass without skips. The seven browser, hardware and field procedures require separate execution. The standard command **python -m unittest discover -s tests -v** remains available.
 
 ## Connect the RF detector
 
@@ -95,4 +95,6 @@ for configuration, request examples, and testing.
 
 - [Functional and nonfunctional requirements](docs/Multifactor%20Drone%20Identification%20Requirements.docx)
 - [4+1 architecture model](docs/Multifactor%20Drone%20Identification%20Architecture.docx)
+- [Test cases and verification plan](docs/Multifactor%20Drone%20Identification%20Test%20Cases.docx)
+- [Testing guide and case catalog](docs/testing.md)
 - [Bundled Leaflet license](vendor/leaflet/LICENSE)

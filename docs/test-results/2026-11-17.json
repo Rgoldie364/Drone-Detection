@@ -1,0 +1,311 @@
+{
+  "schema_version": 1,
+  "started_at": "2026-11-17T17:01:07.522638+00:00",
+  "python": "3.12.14",
+  "platform": "Windows",
+  "dependencies": {
+    "torch": "2.15.0+cpu",
+    "numpy": "2.3.5",
+    "PIL": "13.0.0"
+  },
+  "require_ai": true,
+  "application_baseline": "383dec436c9965b93c55d2e7b0c7f69c44a792ad",
+  "input_sha256": {
+    "DetectorBridge.py": "99e7b024340b5d91c114ea1974418ebce2c33cdb669a486bde70aa1f49d7d7d4",
+    "detector2.py": "cee3451244f731623e8faf303b348b8bce38009471a7268f3c5db3fc409d10fb",
+    "main.py": "fe4b624c01f6736bcfb26a1cd313d87551b4ca6bb6381a85c6ef006e97d5593d",
+    "DisplayControl.py": "84ea346de3ca6b7f744195605da0961314ba02c789815eda0ddae39284d351e0",
+    "RFDataBase.py": "6d4121d8d69df386acf0acf12aa0d95c4333dd5c63e838f0a9694b274bd549ca",
+    "cnn_model1.pth": "6c01cef5881827aa3f676b377763a304215381ab8345b2ce12c40fcd2fad670b",
+    "Menu.js": "99f9ac133a6eb8c28a73cd79af93a54c09fe8a79455d9a4ec876aba56cb1ab22",
+    "index.html": "0057a425af7685db022b5d1c86e64e577cd4e3a1ce4597e289c47f8d4eb352ed",
+    "station.css": "be4b13e4227276bc7995e5ce5deead27281218a25cf6f4af2d0f05ab4fa80e9b",
+    "tests/test_station.py": "76f0244f930b7f58d6008f5595c4022ec94c8aaae51fb7879e7c5854b8064b7c",
+    "tests/test_detector_bridge.py": "301db3ca5ff8619606ad546455e8adbee45087ab88504a7e6f91153f67982c9b",
+    "tests/support.py": "25e286705a3f36cb2358df048b8dbf1741f495dd835dde4270f5f1d486841bb5",
+    "tests/test_detector_math.py": "9e1e7823ff6b65c649eebdc72e095a47feccf4878dc22ebd496d59288c6875b6",
+    "tests/test_detector_contracts.py": "a007ff016cdbf206d02b2a63cef91d0d06529fad3e1a6ac287d47b083b3700f0",
+    "tests/test_api_contracts.py": "5524991f61954d31d9d98d08437e5bf5c522fc3ffe010d2fdeb5d4a978bcace2",
+    "tests/test_persistence_contracts.py": "589d39e3a814a5075fcebaa1be7fec45700296538abaf35e48272b8da4450cfc",
+    "tests/run_tests.py": "8f5d92a5d1fc665b406d16996fb5e30d39b7b860e199b1c70c57ab32fdea3b72",
+    "tests/test_cases.json": "f8036b48f19852c958e5c533afb82be885e9c3e3d5290d9d56d53a06166a3b9f"
+  },
+  "manual_cases": [
+    {
+      "case_id": "MAN01",
+      "status": "not_run"
+    },
+    {
+      "case_id": "MAN02",
+      "status": "not_run"
+    },
+    {
+      "case_id": "MAN03",
+      "status": "not_run"
+    },
+    {
+      "case_id": "MAN04",
+      "status": "not_run"
+    },
+    {
+      "case_id": "MAN05",
+      "status": "not_run"
+    },
+    {
+      "case_id": "MAN06",
+      "status": "not_run"
+    },
+    {
+      "case_id": "MAN07",
+      "status": "not_run"
+    }
+  ],
+  "status": "passed",
+  "summary": {
+    "total": 40,
+    "passed": 40
+  },
+  "cases": [
+    {
+      "test": "test_api_contracts.APIContractTests.test_explicit_empty_checkpoint_disables_ai_loading",
+      "status": "passed",
+      "duration_seconds": 0.0395,
+      "case_id": "API04"
+    },
+    {
+      "test": "test_api_contracts.APIContractTests.test_invalid_json_and_protected_fields_do_not_run_inference",
+      "status": "passed",
+      "duration_seconds": 0.5389,
+      "case_id": "API01"
+    },
+    {
+      "test": "test_api_contracts.APIContractTests.test_sqlite_write_failure_rolls_back_event_and_allows_retry",
+      "status": "passed",
+      "duration_seconds": 0.5428,
+      "case_id": "API02"
+    },
+    {
+      "test": "test_api_contracts.APIContractTests.test_static_server_does_not_publish_model_database_or_python",
+      "status": "passed",
+      "duration_seconds": 0.5831,
+      "case_id": "API03"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_checkpoint_round_trip_and_rejected_incomplete_model",
+      "status": "passed",
+      "duration_seconds": 0.0397,
+      "case_id": "BR07"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_every_class_maps_by_configured_index_and_only_mini4k_alerts",
+      "status": "passed",
+      "duration_seconds": 0.0365,
+      "case_id": "BR05"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_image_reader_matches_training_rgb_normalization",
+      "status": "passed",
+      "duration_seconds": 0.9034,
+      "case_id": "BR11"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_invalid_recordings_and_client_fields_fail_without_writing_events",
+      "status": "passed",
+      "duration_seconds": 0.694,
+      "case_id": "BR08"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_legacy_single_channel_weights_are_rejected",
+      "status": "passed",
+      "duration_seconds": 0.0118,
+      "case_id": "BR14"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_output_count_and_metadata_are_independent_of_legacy_four_classes",
+      "status": "passed",
+      "duration_seconds": 0.0223,
+      "case_id": "BR13"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_parallel_retries_share_event_and_reader_is_replaceable",
+      "status": "passed",
+      "duration_seconds": 0.0917,
+      "case_id": "BR09"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_reader_accepts_single_sample_shapes_and_reports_model_failures",
+      "status": "passed",
+      "duration_seconds": 0.0161,
+      "case_id": "BR10"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_real_inference_reaches_http_map_and_durable_trial_history",
+      "status": "passed",
+      "duration_seconds": 0.5268,
+      "case_id": "BR04"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_supplied_checkpoint_loads_by_default_and_logs_raw_cnn_results",
+      "status": "passed",
+      "duration_seconds": 0.541,
+      "case_id": "BR12"
+    },
+    {
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_unknown_rejection_uses_frozen_threshold_and_does_not_alert",
+      "status": "passed",
+      "duration_seconds": 0.0176,
+      "case_id": "BR06"
+    },
+    {
+      "test": "test_detector_bridge.OptionalDetectorTests.test_checkpoint_failure_is_visible_and_does_not_prevent_startup",
+      "status": "passed",
+      "duration_seconds": 0.0064,
+      "case_id": "BR03"
+    },
+    {
+      "test": "test_detector_bridge.OptionalDetectorTests.test_database_reads_exact_id_and_retains_labels",
+      "status": "passed",
+      "duration_seconds": 0.0141,
+      "case_id": "BR01"
+    },
+    {
+      "test": "test_detector_bridge.OptionalDetectorTests.test_unconfigured_service_does_not_import_ai_and_station_still_works",
+      "status": "passed",
+      "duration_seconds": 0.5159,
+      "case_id": "BR02"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_array_reader_preserves_values_size_and_channel_order",
+      "status": "passed",
+      "duration_seconds": 0.0236,
+      "case_id": "BC01"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_bad_inference_outputs_fail_without_events_and_recover",
+      "status": "passed",
+      "duration_seconds": 0.0242,
+      "case_id": "BC05"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_failed_checkpoint_reload_keeps_previous_model",
+      "status": "passed",
+      "duration_seconds": 0.019,
+      "case_id": "BC06"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_inference_never_changes_weights_calibration_or_recording",
+      "status": "passed",
+      "duration_seconds": 0.0155,
+      "case_id": "BC04"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_invalid_configuration_preserves_ready_service",
+      "status": "passed",
+      "duration_seconds": 0.0091,
+      "case_id": "BC03"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_new_model_version_and_trial_keep_retry_history_distinct",
+      "status": "passed",
+      "duration_seconds": 0.0302,
+      "case_id": "BC07"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_reader_rejects_small_corrupt_nonreal_and_overflow_inputs",
+      "status": "passed",
+      "duration_seconds": 0.0059,
+      "case_id": "BC02"
+    },
+    {
+      "test": "test_detector_contracts.DetectorContractTests.test_upload_classify_delete_and_restart_preserve_trial_evidence",
+      "status": "passed",
+      "duration_seconds": 0.5537,
+      "case_id": "BC08"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_calibration_uses_validation_quantile_and_preserves_fit",
+      "status": "passed",
+      "duration_seconds": 0.0009,
+      "case_id": "AI05"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_cnn_accepts_variable_sizes_and_returns_64_features",
+      "status": "passed",
+      "duration_seconds": 0.0035,
+      "case_id": "AI01"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_evaluation_weights_unequal_batches_and_rejects_empty_loader",
+      "status": "passed",
+      "duration_seconds": 0.0019,
+      "case_id": "AI07"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_feature_extraction_preserves_sample_order_without_gradients",
+      "status": "passed",
+      "duration_seconds": 0.0012,
+      "case_id": "AI08"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_fit_rejects_invalid_training_features",
+      "status": "passed",
+      "duration_seconds": 0.0003,
+      "case_id": "AI04"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_fit_uses_within_class_covariance_and_clears_threshold",
+      "status": "passed",
+      "duration_seconds": 0.0007,
+      "case_id": "AI03"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_mahalanobis_distance_and_threshold_boundary",
+      "status": "passed",
+      "duration_seconds": 0.0002,
+      "case_id": "AI02"
+    },
+    {
+      "test": "test_detector_math.DetectorMathTests.test_ood_requires_fit_and_valid_calibration_inputs",
+      "status": "passed",
+      "duration_seconds": 0.0002,
+      "case_id": "AI06"
+    },
+    {
+      "test": "test_persistence_contracts.PersistenceContractTests.test_completed_evidence_and_recordings_survive_process_restart",
+      "status": "passed",
+      "duration_seconds": 0.3494,
+      "case_id": "DB01"
+    },
+    {
+      "test": "test_station.StationTests.test_existing_http_routes_and_legacy_point_shape",
+      "status": "passed",
+      "duration_seconds": 0.5544,
+      "case_id": "ST05"
+    },
+    {
+      "test": "test_station.StationTests.test_out_of_window_invalid_coordinates_and_expired_observations",
+      "status": "passed",
+      "duration_seconds": 0.0308,
+      "case_id": "ST04"
+    },
+    {
+      "test": "test_station.StationTests.test_rf_is_direction_only_and_first_alert_survives_a_later_sweep",
+      "status": "passed",
+      "duration_seconds": 0.0659,
+      "case_id": "ST02"
+    },
+    {
+      "test": "test_station.StationTests.test_unique_match_uses_receiver_reference_and_retains_original_reports",
+      "status": "passed",
+      "duration_seconds": 0.0357,
+      "case_id": "ST03"
+    },
+    {
+      "test": "test_station.StationTests.test_upgrade_preserves_files_ids_and_duplicate_names",
+      "status": "passed",
+      "duration_seconds": 0.024,
+      "case_id": "ST01"
+    }
+  ],
+  "finished_at": "2026-11-17T17:01:14.509416+00:00"
+}

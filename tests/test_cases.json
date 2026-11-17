@@ -1,0 +1,787 @@
+{
+  "schema_version": 1,
+  "application_baseline": "383dec436c9965b93c55d2e7b0c7f69c44a792ad",
+  "source_files": [
+    "DetectorBridge.py",
+    "detector2.py",
+    "main.py",
+    "DisplayControl.py",
+    "RFDataBase.py",
+    "cnn_model1.pth",
+    "Menu.js",
+    "index.html",
+    "station.css",
+    "tests/test_station.py",
+    "tests/test_detector_bridge.py",
+    "tests/support.py",
+    "tests/test_detector_math.py",
+    "tests/test_detector_contracts.py",
+    "tests/test_api_contracts.py",
+    "tests/test_persistence_contracts.py",
+    "tests/run_tests.py",
+    "tests/test_cases.json"
+  ],
+  "automated": [
+    {
+      "id": "ST01",
+      "test": "test_station.StationTests.test_upgrade_preserves_files_ids_and_duplicate_names",
+      "title": "Legacy library migration",
+      "requirements": [
+        "FR-03",
+        "NFR-04"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "A populated legacy SQLite schema with entry ID 17 and duplicate filenames.",
+      "steps": "Upgrade the schema, add a labeled duplicate, filter by class/session, retrieve both files and delete by ID.",
+      "expected": "Original IDs and bytes survive. Filters select the correct row. Deleting one duplicate preserves the other."
+    },
+    {
+      "id": "ST02",
+      "test": "test_station.StationTests.test_rf_is_direction_only_and_first_alert_survives_a_later_sweep",
+      "title": "RF alert and later sweep",
+      "requirements": [
+        "FR-07",
+        "FR-09",
+        "FR-10",
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S1",
+        "S3"
+      ],
+      "preconditions": "An isolated database and four concurrent retries of one RF observation.",
+      "steps": "Record Mini 4K with aircraft coordinates, add a sweep, then submit Unknown and Wi-Fi. Simulate a restart and a fresh RF sample.",
+      "expected": "One original observation and alert. RF has no aircraft position. The sweep preserves first-alert time. Unknown and Wi-Fi do not alert. Old bearings clear on fresh data after restart."
+    },
+    {
+      "id": "ST03",
+      "test": "test_station.StationTests.test_unique_match_uses_receiver_reference_and_retains_original_reports",
+      "title": "Unique and ambiguous associations",
+      "requirements": [
+        "FR-08",
+        "FR-10"
+      ],
+      "scenarios": [
+        "S1",
+        "S4"
+      ],
+      "preconditions": "A five-second matching window and antenna zero at 350 degrees.",
+      "steps": "Add an RF sector across north, an east report, another trial, one valid match, then a missing-position update and a second plausible aircraft.",
+      "expected": "Only the unique same-trial report links. Original reports remain stored. A newer positionless report does not inherit a false reciprocal link. Two aircraft remove the association."
+    },
+    {
+      "id": "ST04",
+      "test": "test_station.StationTests.test_out_of_window_invalid_coordinates_and_expired_observations",
+      "title": "Unavailable positions and retained history",
+      "requirements": [
+        "FR-01",
+        "FR-07",
+        "FR-08",
+        "FR-10"
+      ],
+      "scenarios": [
+        "S2",
+        "S4"
+      ],
+      "preconditions": "A five-second window and a manual point with a ten-second lifetime.",
+      "steps": "Advance time past both windows, submit a late report and out-of-range coordinates, then dismiss the RF event.",
+      "expected": "No late association or invalid position. The Remote ID report can alert without a position. Expired/dismissed items leave the active map and remain in trial history."
+    },
+    {
+      "id": "ST05",
+      "test": "test_station.StationTests.test_existing_http_routes_and_legacy_point_shape",
+      "title": "Existing station routes",
+      "requirements": [
+        "FR-03",
+        "FR-07"
+      ],
+      "scenarios": [
+        "S2",
+        "S6"
+      ],
+      "preconditions": "A temporary loopback HTTP server and empty database.",
+      "steps": "Call health, create/list a fingerprint, post/delete a legacy point, and submit malformed shapes or invalid coordinates.",
+      "expected": "Existing requests retain their response shapes. Invalid inputs return HTTP 400 without creating valid map items."
+    },
+    {
+      "id": "BR01",
+      "test": "test_detector_bridge.OptionalDetectorTests.test_database_reads_exact_id_and_retains_labels",
+      "title": "Exact recording retrieval",
+      "requirements": [
+        "FR-03"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "Two files with the same name, distinct bytes, classes and sessions.",
+      "steps": "Retrieve each by stable database ID and query a missing ID.",
+      "expected": "Each ID returns its own content and metadata. A missing ID returns no recording."
+    },
+    {
+      "id": "BR02",
+      "test": "test_detector_bridge.OptionalDetectorTests.test_unconfigured_service_does_not_import_ai_and_station_still_works",
+      "title": "Station without AI packages",
+      "requirements": [
+        "FR-01",
+        "FR-09",
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S2",
+        "S5"
+      ],
+      "preconditions": "An unconfigured detector with AI imports deliberately blocked.",
+      "steps": "Read health and detector status, attempt classification, then submit Remote ID and list the library.",
+      "expected": "Station health and Remote ID work. Inference returns 503 and detector status says unavailable. No AI import is attempted."
+    },
+    {
+      "id": "BR03",
+      "test": "test_detector_bridge.OptionalDetectorTests.test_checkpoint_failure_is_visible_and_does_not_prevent_startup",
+      "title": "Startup failure isolation",
+      "requirements": [
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S5"
+      ],
+      "preconditions": "A configured checkpoint path with a simulated missing PyTorch runtime.",
+      "steps": "Create the server and read detector status.",
+      "expected": "Server creation succeeds. Detector status is unavailable and exposes the setup failure."
+    },
+    {
+      "id": "BR04",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_real_inference_reaches_http_map_and_durable_trial_history",
+      "title": "Inference through API and history",
+      "requirements": [
+        "FR-02",
+        "FR-04",
+        "FR-07",
+        "FR-09",
+        "FR-10",
+        "NFR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S1",
+        "S6"
+      ],
+      "preconditions": "Controlled four-class CNN/OOD fixtures and a recording labeled Wi-Fi.",
+      "steps": "Classify through HTTP with channel/calibration context, retry, read history, then add a later sweep and reopen the database.",
+      "expected": "Prediction follows the model, not the library label. RF alerts before a sweep. Evidence and first-alert time persist. A retry adds no observation."
+    },
+    {
+      "id": "BR05",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_every_class_maps_by_configured_index_and_only_mini4k_alerts",
+      "title": "Configured class and alert rules",
+      "requirements": [
+        "FR-04",
+        "FR-09"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "A calibrated deterministic classifier.",
+      "steps": "Map the winning output to Mini 4K, Wi-Fi, Bluetooth and background in turn.",
+      "expected": "Each configured class is returned. Only accepted Mini 4K produces first_alert_at."
+    },
+    {
+      "id": "BR06",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_unknown_rejection_uses_frozen_threshold_and_does_not_alert",
+      "title": "Rejected classification",
+      "requirements": [
+        "FR-04",
+        "FR-09",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "Controlled features at distance 8 from class means and threshold 1.",
+      "steps": "Classify while fit and calibration methods are blocked.",
+      "expected": "Result is Unknown with distance 8 and threshold 1. No alert or calibration occurs."
+    },
+    {
+      "id": "BR07",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_checkpoint_round_trip_and_rejected_incomplete_model",
+      "title": "Calibrated checkpoint contract",
+      "requirements": [
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "A complete metadata-bearing checkpoint fixture.",
+      "steps": "Save/load and compare inference, then remove threshold or supply incomplete OOD/mapping configuration.",
+      "expected": "A full checkpoint reproduces results. Incomplete calibration and wrong mapping length fail."
+    },
+    {
+      "id": "BR08",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_invalid_recordings_and_client_fields_fail_without_writing_events",
+      "title": "Invalid recording requests",
+      "requirements": [
+        "FR-04",
+        "FR-09",
+        "FR-10"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "A ready model and invalid library entries.",
+      "steps": "Classify label-only, raw-IQ, wrong-shape, nonfinite, object and complex arrays; try invalid/missing IDs and a forged classification.",
+      "expected": "Invalid input returns 400, missing ID returns 404, and no map event is written."
+    },
+    {
+      "id": "BR09",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_parallel_retries_share_event_and_reader_is_replaceable",
+      "title": "Concurrent retries and custom reader",
+      "requirements": [
+        "FR-04",
+        "FR-10"
+      ],
+      "scenarios": [
+        "S1",
+        "S6"
+      ],
+      "preconditions": "A replacement reader returns a valid single spectrogram tensor.",
+      "steps": "Run four concurrent classifications of one recording with default observation IDs.",
+      "expected": "All responses refer to one event and one committed observation."
+    },
+    {
+      "id": "BR10",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_reader_accepts_single_sample_shapes_and_reports_model_failures",
+      "title": "Inference failure and recovery",
+      "requirements": [
+        "FR-04",
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S5"
+      ],
+      "preconditions": "Ready model and arrays shaped [3,8,8] or [1,3,8,8].",
+      "steps": "Validate both shapes, inject a model failure, recover, and inject a reader failure.",
+      "expected": "Valid shapes normalize to one batch. Failures mark the detector unavailable with no event. Successful inference restores ready status."
+    },
+    {
+      "id": "BR11",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_image_reader_matches_training_rgb_normalization",
+      "title": "Spectrogram image preprocessing",
+      "requirements": [
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S3",
+        "S6"
+      ],
+      "preconditions": "An 8 by 8 RGB spectrogram with channels 0, 128 and 255, plus a grayscale image.",
+      "steps": "Read images and classify the RGB file.",
+      "expected": "Channels match (pixel/255 - 0.5)/0.5 exactly. Grayscale becomes three channels. These inputs are RF spectrograms."
+    },
+    {
+      "id": "BR12",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_supplied_checkpoint_loads_by_default_and_logs_raw_cnn_results",
+      "title": "Repository model without calibration",
+      "requirements": [
+        "FR-04",
+        "FR-09",
+        "FR-10",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S3",
+        "S6"
+      ],
+      "preconditions": "The repository cnn_model1.pth and a generated spectrogram.",
+      "steps": "Load the default checkpoint, compare bridge output to a direct CNN forward pass, then read HTTP history.",
+      "expected": "37 outputs and three channels load. Index/confidence match the model. Missing mapping/OOD metadata stays explicit. Classification is Unknown and no accepted alert appears."
+    },
+    {
+      "id": "BR13",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_output_count_and_metadata_are_independent_of_legacy_four_classes",
+      "title": "Arbitrary model output mapping",
+      "requirements": [
+        "FR-04",
+        "FR-09",
+        "FR-10"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "A 37-output fixture with winning index 36.",
+      "steps": "Run before/after OOD setup, map index 36 to Mini 4K, remove mappings and try wrong metadata lengths.",
+      "expected": "Uncalibrated/unmapped output remains Unknown. Calibrated mapped output uses its training label and alerts. Invalid lengths fail."
+    },
+    {
+      "id": "BR14",
+      "test": "test_detector_bridge.DetectorIntegrationTests.test_legacy_single_channel_weights_are_rejected",
+      "title": "Incompatible model weights",
+      "requirements": [
+        "FR-04",
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S5"
+      ],
+      "preconditions": "A checkpoint with one input channel instead of three.",
+      "steps": "Load through the service startup path.",
+      "expected": "Detector stays unavailable with a size-mismatch error."
+    },
+    {
+      "id": "AI01",
+      "test": "test_detector_math.DetectorMathTests.test_cnn_accepts_variable_sizes_and_returns_64_features",
+      "title": "CNN tensor contract",
+      "requirements": [
+        "FR-04"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "Two-output and 37-output CNN fixtures.",
+      "steps": "Forward tensors [1,3,8,8] and [3,3,16,24].",
+      "expected": "Finite logits have one row per sample and one column per output. Feature vectors contain 64 values."
+    },
+    {
+      "id": "AI02",
+      "test": "test_detector_math.DetectorMathTests.test_mahalanobis_distance_and_threshold_boundary",
+      "title": "OOD threshold boundary",
+      "requirements": [
+        "FR-04"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "Class means [0,0] and [20,0], identity inverse covariance, threshold 5.",
+      "steps": "Predict at [3,4], just above that distance, the second mean and one unit from it.",
+      "expected": "Known distances are 5, 0 and 1. Equality is accepted. Only the sample above the threshold is rejected."
+    },
+    {
+      "id": "AI03",
+      "test": "test_detector_math.DetectorMathTests.test_fit_uses_within_class_covariance_and_clears_threshold",
+      "title": "OOD fitted statistics",
+      "requirements": [
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "Four two-dimensional training features across two classes; regularization 0.5.",
+      "steps": "Fit the OOD state with an earlier threshold set.",
+      "expected": "Means become [1,0] and [11,2]. Inverse covariance is diagonal [0.4,2]. Fitting clears the old threshold."
+    },
+    {
+      "id": "AI04",
+      "test": "test_detector_math.DetectorMathTests.test_fit_rejects_invalid_training_features",
+      "title": "Invalid OOD training data",
+      "requirements": [
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "Empty, mismatched, nonfinite and single-sample-per-class fixtures.",
+      "steps": "Attempt a fresh OOD fit for each fixture.",
+      "expected": "Every invalid training fixture raises ValueError."
+    },
+    {
+      "id": "AI05",
+      "test": "test_detector_math.DetectorMathTests.test_calibration_uses_validation_quantile_and_preserves_fit",
+      "title": "Validation threshold calibration",
+      "requirements": [
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "Fixed zero class mean, identity inverse covariance and validation distances 1, 2 and 3.",
+      "steps": "Calibrate at the 50th percentile, then score distance 2 and 2.1.",
+      "expected": "Threshold is 2, with equality accepted. Fitted means/covariance remain unchanged."
+    },
+    {
+      "id": "AI06",
+      "test": "test_detector_math.DetectorMathTests.test_ood_requires_fit_and_valid_calibration_inputs",
+      "title": "OOD lifecycle guards",
+      "requirements": [
+        "FR-04"
+      ],
+      "scenarios": [
+        "S3",
+        "S6"
+      ],
+      "preconditions": "Unfitted state, then fitted synthetic state.",
+      "steps": "Predict/calibrate before fit; try empty validation, percentiles 0/100 and infinite features.",
+      "expected": "Unfitted operations raise RuntimeError. Invalid calibration inputs raise ValueError."
+    },
+    {
+      "id": "AI07",
+      "test": "test_detector_math.DetectorMathTests.test_evaluation_weights_unequal_batches_and_rejects_empty_loader",
+      "title": "Evaluation denominators",
+      "requirements": [
+        "FR-04",
+        "NFR-07"
+      ],
+      "scenarios": [
+        "S7"
+      ],
+      "preconditions": "Two-output zero-logit model and batches of two samples plus one sample.",
+      "steps": "Evaluate labels [0,1] then [0], and try an empty loader.",
+      "expected": "Loss is ln(2) and accuracy is 2/3. No gradients are created. Empty evaluation fails."
+    },
+    {
+      "id": "AI08",
+      "test": "test_detector_math.DetectorMathTests.test_feature_extraction_preserves_sample_order_without_gradients",
+      "title": "Feature extraction order",
+      "requirements": [
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "Two batches labeled [7,3] and [9].",
+      "steps": "Extract CNN features and attempt extraction from an empty loader.",
+      "expected": "Three CPU feature rows preserve label order, carry no gradients and each have 64 values. Empty input fails."
+    },
+    {
+      "id": "BC01",
+      "test": "test_detector_contracts.DetectorContractTests.test_array_reader_preserves_values_size_and_channel_order",
+      "title": "Preprocessed array fidelity",
+      "requirements": [
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "A float64 [3,9,11] array and uint16 values of 300.",
+      "steps": "Read both through the bridge.",
+      "expected": "Output is float32 in [1,3,H,W] order with unchanged values and dimensions. Arrays are not renormalized."
+    },
+    {
+      "id": "BC02",
+      "test": "test_detector_contracts.DetectorContractTests.test_reader_rejects_small_corrupt_nonreal_and_overflow_inputs",
+      "title": "Reader boundary inputs",
+      "requirements": [
+        "FR-04"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "Arrays below minimum dimensions, overflow/Inf, booleans/text and corrupt NPY/PNG bytes.",
+      "steps": "Pass each payload to the recording reader.",
+      "expected": "Each unsupported payload raises ValueError."
+    },
+    {
+      "id": "BC03",
+      "test": "test_detector_contracts.DetectorContractTests.test_invalid_configuration_preserves_ready_service",
+      "title": "Configuration validation",
+      "requirements": [
+        "FR-04",
+        "NFR-02",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S5",
+        "S6"
+      ],
+      "preconditions": "A valid two-class service.",
+      "steps": "Try blank version, unsupported mapping, duplicate/blank labels, invalid thresholds/statistics and nonfinite weights.",
+      "expected": "Every invalid configuration fails. The previous ready service metadata remains intact."
+    },
+    {
+      "id": "BC04",
+      "test": "test_detector_contracts.DetectorContractTests.test_inference_never_changes_weights_calibration_or_recording",
+      "title": "Inference state remains frozen",
+      "requirements": [
+        "FR-03",
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "A Mini 4K fixture and a recording labeled background.",
+      "steps": "Classify twice while training/calibration methods are blocked; compare parameters, OOD state and stored recording.",
+      "expected": "Identical model results ignore the reference label. Weights, statistics, threshold and recording bytes/metadata are unchanged; gradients remain absent."
+    },
+    {
+      "id": "BC05",
+      "test": "test_detector_contracts.DetectorContractTests.test_bad_inference_outputs_fail_without_events_and_recover",
+      "title": "Invalid inference result handling",
+      "requirements": [
+        "FR-04",
+        "FR-09",
+        "FR-10",
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S5"
+      ],
+      "preconditions": "Ready service with one stored input.",
+      "steps": "Inject invalid indices, confidence and distance values, then restore real inference.",
+      "expected": "Invalid results raise DetectorUnavailable, set unavailable status and leave all event tables empty. A valid run restores ready status."
+    },
+    {
+      "id": "BC06",
+      "test": "test_detector_contracts.DetectorContractTests.test_failed_checkpoint_reload_keeps_previous_model",
+      "title": "Checkpoint reload failure",
+      "requirements": [
+        "FR-04",
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S5",
+        "S6"
+      ],
+      "preconditions": "A configured service and corrupt checkpoint bytes.",
+      "steps": "Attempt reload, compare inference, then attempt startup from the same corrupt file.",
+      "expected": "Reload raises an error but retains the previous working model. Initial load failure gives unavailable status."
+    },
+    {
+      "id": "BC07",
+      "test": "test_detector_contracts.DetectorContractTests.test_new_model_version_and_trial_keep_retry_history_distinct",
+      "title": "Version and trial identity",
+      "requirements": [
+        "FR-10",
+        "NFR-03",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "A recording, deterministic clock and two model versions.",
+      "steps": "Classify/retry version 1, classify version 2 in the same trial, then classify in a different trial.",
+      "expected": "Retry is unchanged. Version 2 adds evidence to the same event without replacing first-alert time. A different trial receives a separate event."
+    },
+    {
+      "id": "BC08",
+      "test": "test_detector_contracts.DetectorContractTests.test_upload_classify_delete_and_restart_preserve_trial_evidence",
+      "title": "Complete library to evidence flow",
+      "requirements": [
+        "FR-03",
+        "FR-04",
+        "FR-09",
+        "FR-10",
+        "NFR-04"
+      ],
+      "scenarios": [
+        "S1",
+        "S6"
+      ],
+      "preconditions": "A ready real CNN/OOD fixture and temporary HTTP server.",
+      "steps": "Multipart-upload a labeled array, retrieve bytes, classify, read history, delete the recording and reopen storage with restart state.",
+      "expected": "HTTP 201 returns a committed alert and source metadata. Deleted input returns 404. Trial evidence and alert time survive, with the previous projection marked stale."
+    },
+    {
+      "id": "API01",
+      "test": "test_api_contracts.APIContractTests.test_invalid_json_and_protected_fields_do_not_run_inference",
+      "title": "Reject forged classifier fields",
+      "requirements": [
+        "FR-04",
+        "FR-09",
+        "FR-10"
+      ],
+      "scenarios": [
+        "S3"
+      ],
+      "preconditions": "An HTTP server with a monitored detector stub.",
+      "steps": "POST malformed/non-object JSON and each protected source, result, position or bearing field.",
+      "expected": "HTTP 400 identifies invalid fields. Inference is never called and no event records appear."
+    },
+    {
+      "id": "API02",
+      "test": "test_api_contracts.APIContractTests.test_sqlite_write_failure_rolls_back_event_and_allows_retry",
+      "title": "Atomic evidence writes",
+      "requirements": [
+        "FR-10",
+        "NFR-04"
+      ],
+      "scenarios": [
+        "S5",
+        "S6"
+      ],
+      "preconditions": "An HTTP server and SQLite trigger that aborts observation inserts.",
+      "steps": "Classify once, remove the fault trigger and retry.",
+      "expected": "First request returns 503 with zero events/observations/links. Retry creates exactly one event and observation."
+    },
+    {
+      "id": "API03",
+      "test": "test_api_contracts.APIContractTests.test_static_server_does_not_publish_model_database_or_python",
+      "title": "Static resource boundary",
+      "requirements": [],
+      "scenarios": [
+        "S5"
+      ],
+      "preconditions": "An unconfigured service and loopback server.",
+      "steps": "GET/HEAD the SQLite database, checkpoint, Python source and tests; GET normal UI assets.",
+      "expected": "Private runtime files return 404. UI and Leaflet return 200. Detector status has no-store caching. This checks serving boundaries, not radio passivity."
+    },
+    {
+      "id": "API04",
+      "test": "test_api_contracts.APIContractTests.test_explicit_empty_checkpoint_disables_ai_loading",
+      "title": "Explicit AI disable setting",
+      "requirements": [
+        "NFR-02"
+      ],
+      "scenarios": [
+        "S5"
+      ],
+      "preconditions": "DRONE_DETECTOR_CHECKPOINT is empty and AI imports are blocked.",
+      "steps": "Create the station server.",
+      "expected": "Server binds loopback and reports inference unavailable without importing AI."
+    },
+    {
+      "id": "DB01",
+      "test": "test_persistence_contracts.PersistenceContractTests.test_completed_evidence_and_recordings_survive_process_restart",
+      "title": "Persistence across processes",
+      "requirements": [
+        "FR-03",
+        "FR-08",
+        "FR-10",
+        "NFR-04"
+      ],
+      "scenarios": [
+        "S6"
+      ],
+      "preconditions": "Two independent Python processes and one temporary SQLite file.",
+      "steps": "First process writes recording bytes and linked RF/Remote ID evidence. Second process reopens and reads it.",
+      "expected": "All completed IDs, timestamps, metadata, bytes, observations and links match. Only the live projection status changes from current to stale."
+    }
+  ],
+  "manual": [
+    {
+      "id": "MAN01",
+      "title": "Passive reception without a camera",
+      "requirements": [
+        "FR-01",
+        "NFR-01"
+      ],
+      "scenarios": [
+        "S2",
+        "S5"
+      ],
+      "preconditions": "A completed Wi-Fi receive adapter, a verified compatible Remote ID broadcaster and an operator-approved test setup.",
+      "steps": "Record receiver settings with transmission, probing and network association disabled. Use no camera. Send one complete supported report and one without coordinates while RF is silent. Compare decoded fields and receipt times with the source.",
+      "expected": "Both reports are logged with their available identifier/broadcast fields and local receipt time. Both can alert. Only valid coordinates create a reported point. Receiver configuration and observed traffic show passive operation.",
+      "evidence": "Receiver configuration, source broadcasts, decoded logs, UI capture and compatibility record.",
+      "status": "Not run"
+    },
+    {
+      "id": "MAN02",
+      "title": "RF acquisition and calibrated bearing",
+      "requirements": [
+        "FR-02",
+        "FR-05",
+        "FR-06"
+      ],
+      "scenarios": [
+        "S1",
+        "S3"
+      ],
+      "preconditions": "Two working SDR acquisition paths, directional motor control, surveyed antenna zero, calibration ID and measured angular uncertainty.",
+      "steps": "Replay or receive a known monitored-channel burst with an interfering emitter present. Verify candidate time/frequency/strength. Sweep the same signal at calibrated angles. Repeat with a stable peak and then competing or inconsistent peaks.",
+      "expected": "The candidate and angle/strength samples retain one signal identity. A repeatable peak yields the measured bearing/uncertainty. An inconclusive sweep reports unavailable and supplies no fresh sector. RF acquisition alone supplies no aircraft coordinates.",
+      "evidence": "Capture reference, channel settings, angle/strength samples, calibration, reference bearing and event history.",
+      "status": "Not run"
+    },
+    {
+      "id": "MAN03",
+      "title": "Receiver and motor fault isolation",
+      "requirements": [
+        "NFR-02",
+        "FR-05",
+        "FR-06",
+        "NFR-05"
+      ],
+      "scenarios": [
+        "S5"
+      ],
+      "preconditions": "Live receiver/sweep workers publishing faults and gaps, plus an unaffected source that can continue sending observations.",
+      "steps": "Separately disconnect Wi-Fi, interrupt the directional motor and stop the RF reader. In each run continue the unaffected path. Fill a worker queue if bounded queues are implemented. Restore each worker and send fresh data.",
+      "expected": "Each fault/gap has a timestamp. Affected data is visibly stale/unavailable and a failed sweep supplies no fresh bearing. Unaffected observations continue. Fresh restored data becomes current.",
+      "evidence": "Fault timeline, source event counts, queue configuration and screenshots before/during/after recovery.",
+      "status": "Not run"
+    },
+    {
+      "id": "MAN04",
+      "title": "Map labels and existing operator workflows",
+      "requirements": [
+        "FR-03",
+        "FR-07",
+        "FR-09",
+        "NFR-05"
+      ],
+      "scenarios": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "preconditions": "A separate test station database, browser on desktop and narrow screen, prepared accepted/Unknown RF and Remote ID evidence.",
+      "steps": "Upload, view and remove duplicate-named recordings. Submit classifications through the API, then add a 35-degree bearing with 10-degree uncertainty. Show valid and missing Remote ID positions and an unavailable receiver. Disable color cues, deny browser location and block map tiles. Navigate with the keyboard.",
+      "expected": "Entries remain distinguishable by metadata/ID. Labels identify reported position, RF bearing, Unknown and unavailable receiver without color. The sector covers 25 to 45 degrees at the recorded receiver and makes no range claim. RF has no aircraft point. Local overlays/list work without geolocation or tiles. Navigation remains usable.",
+      "evidence": "Browser/version/viewport, screenshots, operator checklist, API payloads and console errors if any.",
+      "status": "Not run"
+    },
+    {
+      "id": "MAN05",
+      "title": "Held out session evaluation and reproducibility",
+      "requirements": [
+        "FR-03",
+        "FR-04",
+        "NFR-06"
+      ],
+      "scenarios": [
+        "S3",
+        "S6",
+        "S7"
+      ],
+      "preconditions": "Real labeled recordings with session IDs, verified ordered class names/mapping, a frozen checkpoint and OOD threshold calibrated on validation sessions.",
+      "steps": "Export a manifest of recording IDs, session IDs, labels and split assignment. Check pairwise session-set intersections are empty. Fit on training sessions, calibrate on validation sessions and freeze version/settings. Run untouched test sessions twice. Compare predictions and count known samples rejected as Unknown as errors.",
+      "expected": "No session crosses a split. Replays reproduce labels with recorded model/threshold/channel/calibration. Confusion counts include every test sample and Unknown. If split provenance or model metadata is missing, mark blocked and do not claim held-out accuracy.",
+      "evidence": "Split manifest, checkpoint hash, ordered mapping, calibration provenance, per-sample results and confusion counts.",
+      "status": "Not run"
+    },
+    {
+      "id": "MAN06",
+      "title": "Shared time base and alert latency",
+      "requirements": [
+        "FR-09",
+        "FR-10",
+        "NFR-03",
+        "NFR-07"
+      ],
+      "scenarios": [
+        "S1",
+        "S7"
+      ],
+      "preconditions": "A documented shared clock and independent observer logs with capture/appearance times; two independent sensing paths.",
+      "steps": "Log aircraft appearance, run each sensing path alone and together, and delay the sweep. Extract first-alert UTC timestamps. Repeat for a missed trial and a saved-recording replay.",
+      "expected": "Latency uses first qualifying alert minus the independent appearance time on the same clock. The sweep does not delay an alert. Misses remain in denominators. Replay receipt times are identified as processing times and are not used as original flight latency.",
+      "evidence": "Clock method/offsets, observer log, trial history and calculated per-trial latencies with misses.",
+      "status": "Not run"
+    },
+    {
+      "id": "MAN07",
+      "title": "Controlled field comparison and report",
+      "requirements": [
+        "FR-10",
+        "NFR-03",
+        "NFR-06",
+        "NFR-07"
+      ],
+      "scenarios": [
+        "S7"
+      ],
+      "preconditions": "Completed acquisition/sweep paths and approved field procedures, surveyed references, frozen model/threshold/calibration/window, verified Remote ID compatibility for that comparison.",
+      "steps": "Run at least five separate 60-second trials at each of three measured distances and three bearings, plus at least five 60-second no-drone trials. Vary order with background traffic active. Record controller location and reference uncertainty. Score SDR alone and combined sensing on the same eligible trials.",
+      "expected": "Report detection counts/rate, distinct false alerts per observed no-drone minute, known-class accuracy including Unknown errors, circular bearing-error median/max with unavailable counts, position-error sample counts and latency median/max with misses. Linked observations count once per combined detection. Numerical acceptance thresholds must be agreed before scoring; absent thresholds mean characterization only.",
+      "evidence": "At least 45 drone-present and five no-drone trial rows, independent references, complete logs and reproducible metric calculations. Mark Remote ID comparison unevaluated if no verified broadcaster exists.",
+      "status": "Not run"
+    }
+  ]
+}
