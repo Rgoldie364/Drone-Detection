@@ -86,7 +86,12 @@ evidence location and any defect for each execution.
 
 ## Current verification record
 
-See [the recorded software run](test-results/2026-11-17.json) for the checked
-versions, source hashes and individual outcomes. This is a dated snapshot;
-rerun after code, model or dependency changes. The Word document states the
-baseline used for its procedures.
+The 24 November 2026 strict run passed all 40 automated cases with zero skips.
+The seven manual procedures still await execution. The Word plan reports
+88.8% statement coverage and 85.1% branch coverage across the five Python
+backend modules and explains how to reproduce both measurements.
+[24 November run record](test-results/2026-11-24.json)
+
+All 18 recorded input hashes matched the previous run. Compare these records
+when reviewing changes to the model, station or test suite.
+[17 November run record](test-results/2026-11-17.json)
