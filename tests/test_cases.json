@@ -11,6 +11,8 @@
     "Menu.js",
     "index.html",
     "station.css",
+    "scenarios/recordings/demo-identified.png",
+    "scenarios/recordings/demo-unknown.png",
     "tests/test_station.py",
     "tests/test_detector_bridge.py",
     "tests/support.py",
@@ -651,6 +653,16 @@
       "preconditions": "Two independent Python processes and one temporary SQLite file.",
       "steps": "First process writes recording bytes and linked RF/Remote ID evidence. Second process reopens and reads it.",
       "expected": "All completed IDs, timestamps, metadata, bytes, observations and links match. Only the live projection status changes from current to stale."
+    },
+    {
+      "id": "DB02",
+      "test": "test_persistence_contracts.PersistenceContractTests.test_demo_library_preserves_reference_and_operator_identification",
+      "title": "Review the two stored synthetic recordings",
+      "requirements": ["FR-03", "NFR-04"],
+      "scenarios": ["S6"],
+      "preconditions": "An existing library with a user upload sharing the demo filename.",
+      "steps": "Install the samples concurrently, preview both by ID, save and clear a proposal, remove a sample and reopen the library.",
+      "expected": "Each sample is installed once. The known and Unknown classes, uploaded bytes and existing records keep their values. Only the selected recording gains a proposal. A deleted sample stays deleted and no alerts are added."
     }
   ],
   "manual": [

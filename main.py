@@ -144,6 +144,16 @@ class FrontendHandler(SimpleHTTPRequestHandler):
             if path == "/api/map/points":
                 self._send_json(201, DisplayControl.record_observation(self._read_json()))
                 return
+            if path == "/api/database/identification":
+                data = self._read_json()
+                if data.keys() != {"id", "proposed_identification"}:
+                    raise ValueError("Supply a recording ID and proposed identification.")
+                entry = RFDataBase.save_proposed_identification(data["id"], data["proposed_identification"])
+                if entry is None:
+                    self._send_json(404, {"error": "Recording was not found."})
+                else:
+                    self._send_json(200, entry)
+                return
             if path == "/api/database/upload":
                 filename, content, fields = self._read_upload()
                 file_upload = True
@@ -213,6 +223,7 @@ def create_server(host=HOST, port=PORT, detector_service=None):
 
 
 def main():
+    RFDataBase.install_demo_recordings()
     with create_server() as server:
         print(f"Serving the station at http://{HOST}:{PORT}", flush=True)
         print(f"Detector: {server.detector_service.status()}", flush=True)

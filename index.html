@@ -57,7 +57,20 @@
     </section>
     <section data-view="file" class="screen" hidden>
       <button class="back" data-go="library">← Database</button><p class="eyebrow">File preview</p><h1 tabindex="-1">Recording</h1>
-      <iframe id="preview" title="Stored recording preview" sandbox></iframe>
+      <p id="recording-class"></p>
+      <div id="spectrograms" class="spectrograms" hidden>
+        <figure><figcaption>Selected recording</figcaption><img id="capture-image" alt="Selected RF spectrogram"></figure>
+        <figure id="reference-panel" hidden>
+          <figcaption><label>Compare with <select id="reference-choice"></select></label></figcaption>
+          <img id="reference-image" alt="Reference RF spectrogram">
+        </figure>
+      </div>
+      <iframe id="preview" title="Stored recording preview" sandbox hidden></iframe>
+      <form id="identification-form" class="panel">
+        <label>Proposed identification<input name="proposal" type="text" maxlength="120"></label>
+        <button type="submit" class="primary">Save identification</button>
+        <p class="notice" role="status"></p>
+      </form>
     </section>
     <section data-view="display" class="screen map-screen" hidden>
       <button class="back" data-go="home">← Station menu</button><p class="eyebrow">Monitoring</p><h1 tabindex="-1">Observation map</h1>

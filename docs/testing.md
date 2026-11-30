@@ -3,7 +3,8 @@
 The [Word test case document](Multifactor%20Drone%20Identification%20Test%20Cases.docx)
 and [case catalog](../tests/test_cases.json) cover 40 automated cases and seven
 manual browser, hardware and field procedures. Case IDs in the document match
-the JSON run report. The catalog identifies each exact unittest method and its
+the JSON run report. The catalog also includes DB02 for stored signal review,
+bringing the automated total to 41. It identifies each exact unittest method and its
 requirements/scenario references. The runner checks this mapping before running.
 
 ## Run all automated cases
@@ -38,7 +39,7 @@ Manual cases are recorded as `not_run` and require separate evidence.
 
 `--require-ai` exits nonzero for missing AI dependencies, any skipped or failing
 automated case, or a mismatch between discovered tests and the catalog. Exit 0
-means all 40 automated cases passed. Exit 1 means the test run did not meet the
+means all 41 automated cases passed. Exit 1 means the test run did not meet the
 selected mode. Exit 2 means setup or catalog validation blocked execution.
 
 For a station-only environment, run `python tests/run_tests.py` without
@@ -62,7 +63,7 @@ training/evaluation script that expects an external `rfuav_staging` dataset.
 | AI01–AI08 | `tests/test_detector_math.py` | Tensor shapes, numeric OOD oracles, calibration boundaries, evaluation denominators and feature order. |
 | BC01–BC08 | `tests/test_detector_contracts.py` | Array fidelity, invalid configuration/results, frozen inference, reload recovery, version identity and multipart upload through history. |
 | API01–API04 | `tests/test_api_contracts.py` | Request validation, atomic rollback, static-file boundary and explicit AI disable setting. |
-| DB01 | `tests/test_persistence_contracts.py` | Evidence, links and recording bytes across independent process lifetimes. |
+| DB01–DB02 | `tests/test_persistence_contracts.py` | Persistence across processes, one-time sample installation and operator identification by recording ID. |
 | MAN01–MAN07 | Word document and case catalog | Passive reception, SDR/sweep behavior, device faults, browser usability, held-out sessions, clock/latency and controlled field results. |
 
 ## Interpreting a passing run
