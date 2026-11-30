@@ -29,6 +29,14 @@ Use Python 3.10 or later and a modern browser. The station uses the Python stand
 
 The **Server connected** indicator checks the local server and database. Browser location permission is optional. Leaflet is bundled with the app, and geographic base tiles come from OpenStreetMap. The observation list, point and sector overlays, and fingerprint library still work when tiles are unavailable.
 
+## Try identifying a stored signal
+
+Start the regular station with `python main.py` and open **Settings → Display database**. Two synthetic recordings from the RF scenarios are included in the persistent fingerprint library. You can inspect them with the standard-library station, even before installing the AI packages.
+
+1. Open **demo-identified.png** to see the reference capture that the demo detector classified as **Mini 4K link**.
+2. Open **demo-unknown.png** to compare its spectrogram with the identified reference side by side. Time advances from left to right, frequency increases upward, and brighter pixels indicate stronger energy.
+3. Enter your best guess in **Proposed identification** and choose **Save identification**. Your proposal appears in the library and survives a restart. The original **Unknown** result remains available for comparison. You can revise the proposal or clear the field and save again.
+
 ## Replay the two RF scenarios
 
 Run these commands from the folder containing `main.py`. The replay starts its own station on a free local port. It simulates the omnidirectional SDR, Wi-Fi Remote ID receiver, directional SDR and antenna stepper. Each RF capture starts as signed 8-bit I/Q samples. The replay converts them to a spectrogram, uploads it to the fingerprint library, then asks the station to classify the stored recording by ID.
@@ -56,7 +64,7 @@ Open the URL printed by the replay, choose **Display**, then press **Enter** in 
 | `identified` (Demo A) | The hopping tone produces **Mini 4K link** and a first RF alert. A separate simulated Remote ID report supplies the **DEMO-A** aircraft point. The completed sweep adds a **0° ±15°** RF sector and links it to that report. |
 | `unknown` (Demo B) | The receiver picks up a broadband burst. The detector records **Unknown** and the sweep adds a **120° ±15°** sector. The RF event has no first alert, aircraft point or matched report. |
 
-In **Settings → Display database**, choose **View file** to see either spectrogram. The terminal also prints a trial-history URL with the capture, detector decision and sweep in receipt order. **Ctrl+C** closes the demo and removes its temporary SQLite database.
+In **Settings → Display database**, choose **View file** to see either spectrogram and its replay classification. The terminal also prints a trial-history URL with the capture, detector decision and sweep in receipt order. **Ctrl+C** closes the demo and removes its temporary SQLite database. Use the regular station above to keep an identification between runs.
 
 For an unattended check, add `--check` to the replay command, for example `.venv/bin/python -m scenarios both --check` on macOS or Linux. It checks the stored recording, detector decision, alert timing, map sector and report link, prints a `PASS` line for each successful trial and exits nonzero on a mismatch.
 
@@ -104,9 +112,10 @@ For a controlled trial, set **DRONE_ASSOCIATION_WINDOW_SECONDS** to the chosen w
 | GET /api/map/points?trial_id=example&history=1 | All events and timestamped observations for that trial, including dismissed and expired entries. |
 | GET /api/database | Fingerprint names and structured file metadata. Optional **signal_class** and **session_id** query parameters filter the library. |
 | POST /api/database/upload | Upload multipart **file** with optional **signal_class** and **session_id**. |
+| POST /api/database/identification | Save an operator's **proposed_identification** for a recording **id**. An empty string clears the proposal. |
 | GET /api/database/files/{filename}?id={id} | Read the exact uploaded entry, including when filenames repeat. |
 
-For the documented test cases and JSON results, see the [testing guide](docs/testing.md). Run **python tests/run_tests.py --require-ai** after installing **requirements-detector.txt**. The strict run requires all 40 automated cases to pass without skips. The seven browser, hardware and field procedures require separate execution. The standard command **python -m unittest discover -s tests -v** remains available.
+For the documented test cases and JSON results, see the [testing guide](docs/testing.md). Run **python tests/run_tests.py --require-ai** after installing **requirements-detector.txt**. The strict run requires all 41 automated cases to pass without skips. The seven browser, hardware and field procedures require separate execution. The standard command **python -m unittest discover -s tests -v** remains available.
 
 ## Connect the RF detector
 

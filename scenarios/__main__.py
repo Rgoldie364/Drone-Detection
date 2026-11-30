@@ -108,6 +108,7 @@ def verify(station, name, trial, filename, entry_id, png):
 
     entries = station.request(f"/api/database?session_id={trial}")["entries"]
     require([e["id"] for e in entries] == [entry_id] and decision["fingerprint_id"] == entry_id
+            and entries[0]["signal_class"] == decision["classification"]
             and station.request(f"/api/database/files/{filename}?id={entry_id}") == png,
             f"{trial}: stored spectrogram differs from the capture used for inference")
     alert = f"first RF alert {rf['first_alert_at']}" if rf["first_alert_at"] else "no RF alert"
@@ -135,6 +136,7 @@ def replay(station, name, delay):
 
     result = station.request("/api/detector/classify", {**candidate, "observation_id": "classify",
                              "fingerprint_id": entry_id})["result"]
+    RFDataBase.set_recording_class(entry_id, result["classification"])
     print(f"RF detector returned {result['classification']} ({result['classification_reason']}). "
           f"OOD distance {result['mahalanobis_distance']:.2f}, threshold {result['rejection_threshold']:.2f}.",
           flush=True)

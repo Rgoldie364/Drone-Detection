@@ -3,12 +3,56 @@
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import RFDataBase
+from DetectorBridge import DetectorService
 from support import StationCase
 
 
 class PersistenceContractTests(StationCase):
+    def test_demo_library_preserves_reference_and_operator_identification(self):
+        filename = "demo-unknown.png"
+        existing = RFDataBase.add_file(filename, b"operator upload", "wifi", "personal")
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            installs = [workers.submit(RFDataBase.install_demo_recordings) for _ in range(3)]
+            for install in installs:
+                install.result()
+        self.serve(DetectorService())
+        _, payload, _ = self.request("/api/database")
+        original, known, unknown = payload["entries"]
+        self.assertEqual((original["id"], original["signal_class"]), (existing, "wifi"))
+        self.assertEqual((known["filename"], known["signal_class"]), ("demo-identified.png", "mini4k"))
+        self.assertEqual((unknown["filename"], unknown["signal_class"]), (filename, "unknown"))
+        self.assertIsNone(unknown["proposed_identification"])
+        sample_dir = Path(__file__).resolve().parents[1] / "scenarios" / "recordings"
+        for entry in (known, unknown):
+            path = entry["filename"]
+            status, content, _ = self.request(f"/api/database/files/{path}?id={entry['id']}")
+            self.assertEqual(status, 200)
+            self.assertEqual(content, (sample_dir / path).read_bytes())
+            self.assertTrue(content.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        def save(entry_id, value):
+            return self.request("/api/database/identification", method="POST",
+                                body={"id": entry_id, "proposed_identification": value})[0]
+
+        self.assertEqual(save(unknown["id"], "  My hypothesis  "), 200)
+        RFDataBase.install_demo_recordings()
+        _, listing, _ = self.request("/api/database?session_id=demo-unknown")
+        reviewed, = listing["entries"]
+        self.assertEqual((reviewed["signal_class"], reviewed["proposed_identification"]), ("unknown", "My hypothesis"))
+        self.assertIsNone(RFDataBase.get_entries(session_id="personal")[0]["proposed_identification"])
+        self.assertEqual(save(unknown["id"], "x" * 121), 400)
+        self.assertEqual(save(unknown["id"], ""), 200)
+        self.assertIsNone(RFDataBase.get_entries(session_id="demo-unknown")[0]["proposed_identification"])
+        self.assertTrue(RFDataBase.remove_fingerprint(filename, unknown["id"]))
+        RFDataBase.install_demo_recordings()
+        self.assertEqual(save(unknown["id"], "guess"), 404)
+        self.assertEqual([row["id"] for row in RFDataBase.get_entries()], [existing, known["id"]])
+        self.assertEqual(self.counts(), (0, 0, 0))
+
     def test_completed_evidence_and_recordings_survive_process_restart(self):
         script = r'''
 import json, os, sys

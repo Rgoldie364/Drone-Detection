@@ -54,7 +54,9 @@
     screenRequests.abort();
     screenRequests = new AbortController();
     if (closeMap) { closeMap(); closeMap = null; }
-    if (current === "file") $("preview").removeAttribute("src");
+    if (current === "file") {
+      for (const id of ["preview", "capture-image", "reference-image"]) $(id).removeAttribute("src");
+    }
     current = view;
     for (const [name, screen] of screens) screen.hidden = name !== view;
     screens.get(view).querySelector("h1").focus({ preventScroll: true });
@@ -100,6 +102,9 @@
           [classes[entry.signal_class] || entry.signal_class || "Unlabeled",
             entry.session_id && "Session " + entry.session_id,
             entry.filename ? entry.size + " bytes" : "Text entry"].filter(Boolean).join(" · "), "meta"));
+        if (entry.proposed_identification) {
+          info.append(element("span", "Proposed ID · " + entry.proposed_identification, "meta"));
+        }
         item.append(info);
         if (view === "remove") {
           item.append(button("Remove", async event => {
@@ -114,11 +119,7 @@
             }
           }, "danger"));
         } else if (entry.filename) {
-          item.append(button("View file", () => {
-            screens.get("file").querySelector("h1").textContent = entry.filename;
-            show("file");
-            $("preview").src = base + "/api/database/files/" + encodeURIComponent(entry.filename) + "?id=" + entry.id;
-          }, "action-link"));
+          item.append(button("View file", () => openRecording(entry, entries), "action-link"));
         }
         list.append(item);
       }
@@ -126,6 +127,73 @@
       if (!signal.aborted) status.textContent = "Unable to load recordings. " + err.message;
     }
   }
+
+  function fileUrl(entry) {
+    return base + "/api/database/files/" + encodeURIComponent(entry.filename) + "?id=" + entry.id;
+  }
+
+  function isImageRecording(entry) {
+    return /\.(png|jpe?g)$/i.test(entry.filename || "");
+  }
+
+  function openRecording(entry, entries) {
+    screens.get("file").querySelector("h1").textContent = entry.filename;
+    show("file");
+    $("recording-class").textContent = "Recorded class · " + (classes[entry.signal_class] || entry.signal_class || "Unlabeled");
+    const image = isImageRecording(entry);
+    $("spectrograms").hidden = !image;
+    $("preview").hidden = image;
+    $(image ? "capture-image" : "preview").src = fileUrl(entry);
+
+    const choice = $("reference-choice");
+    choice.replaceChildren();
+    if (image && (!entry.signal_class || entry.signal_class === "unknown")) {
+      for (const other of entries) {
+        if (other.id === entry.id || !isImageRecording(other) || !other.signal_class || other.signal_class === "unknown") continue;
+        const label = classes[other.signal_class] || other.signal_class;
+        const option = new Option(other.filename + " · " + label + " (#" + other.id + ")", fileUrl(other));
+        choice.add(option);
+        if (entry.session_id === "demo-unknown" && other.session_id === "demo-identified") option.selected = true;
+      }
+    }
+    $("reference-panel").hidden = !choice.length;
+    if (choice.length) $("reference-image").src = choice.value;
+
+    const form = $("identification-form");
+    form.dataset.recordingId = entry.id;
+    form.elements.proposal.value = entry.proposed_identification || "";
+    form.elements.proposal.disabled = false;
+    form.querySelector("button").disabled = false;
+    form.querySelector(".notice").textContent = "";
+  }
+
+  $("reference-choice").addEventListener("change", event => {
+    $("reference-image").src = event.target.value;
+  });
+
+  $("identification-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const field = form.elements.proposal;
+    const submit = form.querySelector("button");
+    const status = form.querySelector(".notice");
+    const signal = screenRequests.signal;
+    field.disabled = submit.disabled = true;
+    status.textContent = "Saving…";
+    try {
+      const saved = await api("/api/database/identification", jsonOptions("POST", {
+        id: Number(form.dataset.recordingId), proposed_identification: field.value
+      }));
+      if (!signal.aborted) {
+        field.value = saved.proposed_identification || "";
+        status.textContent = saved.proposed_identification ? "Identification saved." : "Identification cleared.";
+      }
+    } catch (err) {
+      if (!signal.aborted) status.textContent = err.message;
+    } finally {
+      if (!signal.aborted) field.disabled = submit.disabled = false;
+    }
+  });
 
   $("upload-form").addEventListener("submit", async event => {
     event.preventDefault();

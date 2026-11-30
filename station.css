@@ -365,6 +365,46 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   background:white;
 }
 
+.spectrograms {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));
+  gap:1rem;
+}
+
+.spectrograms figure {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  margin:0;
+  padding:1rem;
+  background:var(--surface);
+  border:1px solid var(--edge);
+  border-radius:.75rem;
+}
+
+.spectrograms figcaption {
+  width:100%;
+  min-height:3rem;
+}
+
+.spectrograms select {
+  max-width:100%;
+  color:var(--ink);
+  background:var(--bg);
+}
+
+.spectrograms img {
+  width:min(100%,20rem);
+  height:16rem;
+  object-fit:contain;
+  image-rendering:pixelated;
+}
+
+#identification-form {
+  max-width:42rem;
+  margin-top:1rem;
+}
+
 .map-layout {
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(265px,31%);

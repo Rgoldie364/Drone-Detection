@@ -24,7 +24,7 @@ def initialize_database() -> None:
                     id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT NOT NULL,
                     filename TEXT, content BLOB)""")
                 columns = {row[1] for row in db.execute("PRAGMA table_info(fingerprints)")}
-                for name in ("signal_class", "session_id"):
+                for name in ("signal_class", "session_id", "proposed_identification"):
                     if name not in columns:
                         db.execute(f"ALTER TABLE fingerprints ADD COLUMN {name} TEXT")
                 db.execute("""CREATE INDEX IF NOT EXISTS fingerprint_labels
@@ -70,9 +70,45 @@ def get_entries(signal_class=None, session_id=None):
             values.append(value)
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     with database_connection() as db:
-        rows = db.execute("SELECT id, fingerprint, filename, signal_class, session_id, "
+        rows = db.execute("SELECT id, fingerprint, filename, signal_class, session_id, proposed_identification, "
                           "length(content) AS size FROM fingerprints" + where + " ORDER BY id", values)
         return [dict(row) for row in rows]
+
+
+def install_demo_recordings():
+    """Add the two bundled recordings once per station, preserving removals and existing rows."""
+    recordings = Path(__file__).resolve().parent / "scenarios" / "recordings"
+    with database_connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS installed_sample_sets (name TEXT PRIMARY KEY)")
+        added = db.execute("INSERT OR IGNORE INTO installed_sample_sets VALUES (?)", ("rf-demo-v1",))
+        if not added.rowcount:
+            return
+        for session, signal_class in (("demo-identified", "mini4k"), ("demo-unknown", "unknown")):
+            filename = session + ".png"
+            db.execute("INSERT INTO fingerprints(fingerprint, filename, content, signal_class, session_id) "
+                       "VALUES (?, ?, ?, ?, ?)",
+                       (filename, filename, (recordings / filename).read_bytes(), signal_class, session))
+
+
+def set_recording_class(entry_id, signal_class):
+    with database_connection() as db:
+        db.execute("UPDATE fingerprints SET signal_class = ? WHERE id = ?", (signal_class, entry_id))
+
+
+def save_proposed_identification(entry_id, proposal):
+    """Save or clear the operator's proposal for one recording, independently of its reference class."""
+    if type(entry_id) is not int or not 0 < entry_id < 2**63:
+        raise ValueError("Select a valid recording ID.")
+    if not isinstance(proposal, str) or len(proposal.strip()) > 120:
+        raise ValueError("Enter an identification of up to 120 characters.")
+    value = proposal.strip() or None
+    with database_connection() as db:
+        updated = db.execute("UPDATE fingerprints SET proposed_identification = ? "
+                             "WHERE id = ? AND filename IS NOT NULL", (value, entry_id))
+        if not updated.rowcount:
+            return None
+    return {"id": entry_id, "proposed_identification": value}
 
 
 def get_fingerprints() -> list[str]:
