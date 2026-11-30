@@ -29,6 +29,39 @@ Use Python 3.10 or later and a modern browser. The station uses the Python stand
 
 The **Server connected** indicator checks the local server and database. Browser location permission is optional. Leaflet is bundled with the app, and geographic base tiles come from OpenStreetMap. The observation list, point and sector overlays, and fingerprint library still work when tiles are unavailable.
 
+## Replay the two RF scenarios
+
+Run these commands from the folder containing `main.py`. The replay starts its own station on a free local port. It simulates the omnidirectional SDR, Wi-Fi Remote ID receiver, directional SDR and antenna stepper. Each RF capture starts as signed 8-bit I/Q samples. The replay converts them to a spectrogram, uploads it to the fingerprint library, then asks the station to classify the stored recording by ID.
+
+**Windows PowerShell**
+
+~~~powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-detector.txt
+.\.venv\Scripts\python.exe -m scenarios both
+~~~
+
+**macOS or Linux**
+
+~~~sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-detector.txt
+.venv/bin/python -m scenarios both
+~~~
+
+Open the URL printed by the replay, choose **Display**, then press **Enter** in the terminal to start. Use `identified` or `unknown` in place of `both` to run just one capture.
+
+| Scenario | What to look for on Display |
+| --- | --- |
+| `identified` (Demo A) | The hopping tone produces **Mini 4K link** and a first RF alert. A separate simulated Remote ID report supplies the **DEMO-A** aircraft point. The completed sweep adds a **0° ±15°** RF sector and links it to that report. |
+| `unknown` (Demo B) | The receiver picks up a broadband burst. The detector records **Unknown** and the sweep adds a **120° ±15°** sector. The RF event has no first alert, aircraft point or matched report. |
+
+In **Settings → Display database**, choose **View file** to see either spectrogram. The terminal also prints a trial-history URL with the capture, detector decision and sweep in receipt order. **Ctrl+C** closes the demo and removes its temporary SQLite database.
+
+For an unattended check, add `--check` to the replay command, for example `.venv/bin/python -m scenarios both --check` on macOS or Linux. It checks the stored recording, detector decision, alert timing, map sector and report link, prints a `PASS` line for each successful trial and exits nonzero on a mismatch.
+
+The demo uses the feature extractor from `cnn_model1.pth`. A two-class output layer and an out-of-distribution threshold are prepared in memory from separate synthetic reference and calibration captures. Only the demo maps the hopping-tone class to `mini4k` to exercise the station's alert. Field identification requires the original model's class mapping and calibration.
+
 ## Use the existing screens
 
 - **Display** shows a point for a valid reported aircraft position and a sector for a measured RF bearing. Its vertex is the recorded receiver position. The drawn length does not represent range. Missing positions, unknown classes and receiver faults have text labels.
